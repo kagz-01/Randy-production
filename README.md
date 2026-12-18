@@ -9,12 +9,12 @@ main journeys, role boundaries, operational areas, and developer setup.
 
 ## Platform at a glance
 
-| Area | Who it is for | What it does |
-| --- | --- | --- |
-| Public website | Everyone | Explains services, showcases approved work, and helps prospective clients plan or request a quote. |
-| Client Portal | Signed-in clients | Shows a client's own projects, approvals, invoices, receipts, and project timeline. |
-| Studio | Invited production team | Coordinates jobs, briefs, reviews, schedules, crew, collaboration, and production resources. |
-| Admin | Studio administrators | Manages team access, finance, operational oversight, public project listings, and the knowledge base. |
+| Area           | Who it is for           | What it does                                                                                          |
+| -------------- | ----------------------- | ----------------------------------------------------------------------------------------------------- |
+| Public website | Everyone                | Explains services, showcases approved work, and helps prospective clients plan or request a quote.    |
+| Client Portal  | Signed-in clients       | Shows a client's own projects, approvals, invoices, receipts, and project timeline.                   |
+| Studio         | Invited production team | Coordinates jobs, briefs, reviews, schedules, crew, collaboration, and production resources.          |
+| Admin          | Studio administrators   | Manages team access, finance, operational oversight, public project listings, and the knowledge base. |
 
 The application is responsive and installable as a Progressive Web App (PWA).
 On supported phones it offers an install prompt; browsers that do not support
@@ -26,12 +26,12 @@ Roles are stored on the user's profile. Hiding a screen in the interface is not
 the security boundary: server operations also verify the signed-in user and
 required role.
 
-| Role | How access is obtained | Main access |
-| --- | --- | --- |
-| Visitor | No account required | Public pages, portfolio, project updates, package guidance, event planner, and quote builder. |
-| Client | Signs in with Google or an email sign-in link | Client Portal and only the projects associated with that account. |
-| Staff | Accepts a valid Studio invitation using the invited email account | Studio workflows and shared production information. |
-| Admin | The configured, verified administrator account | Admin functions and Studio functions. |
+| Role    | How access is obtained                                            | Main access                                                                                   |
+| ------- | ----------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| Visitor | No account required                                               | Public pages, portfolio, project updates, package guidance, event planner, and quote builder. |
+| Client  | Signs in with Google or an email sign-in link                     | Client Portal and only the projects associated with that account.                             |
+| Staff   | Accepts a valid Studio invitation using the invited email account | Studio workflows and shared production information.                                           |
+| Admin   | The configured, verified administrator account                    | Admin functions and Studio functions.                                                         |
 
 New accounts receive the client role by default. An administrator creates
 time-limited, single-use Studio invitations tied to an email address. Accepting
@@ -153,35 +153,35 @@ gain administrator access by navigating directly to an Admin URL.
 
 ## Route reference
 
-| Path | Purpose |
-| --- | --- |
-| `/` | Public home |
-| `/work` | Portfolio and service filters |
-| `/cases/:slug` | Portfolio story |
-| `/transparency` | Approved public project updates |
-| `/quote` | Quote and estimate builder |
-| `/match` | Package recommendation guide |
-| `/look` | Event and room planner |
-| `/login` | Sign-in and account creation |
-| `/book/:quoteId` | Proposal, contract, and booking flow |
-| `/portal` | Client project dashboard |
-| `/portal/:projectId` | Client project workspace |
-| `/portal/:projectId/receipts/:receiptId` | Client digital receipt |
-| `/portal/profile` | Client profile |
-| `/studio` | Studio production desk |
-| `/studio/pipeline` | Production jobs |
-| `/studio/briefs` | Briefs |
-| `/studio/reviews` | Client reviews |
-| `/studio/runsheet` | Production run sheet |
-| `/studio/crew` | Crew workspace |
-| `/studio/collaboration` | Team chat |
-| `/studio/live/:projectId` | Live project view |
-| `/studio/gear`, `/studio/vendors`, `/studio/merch` | Production resources |
-| `/studio/marketing` | Case Forge |
-| `/studio/profile` | Team profile |
-| `/admin` | Admin dashboard |
-| `/admin/receipts` | Finance ledger |
-| `/api/auth/*` | Authentication endpoints |
+| Path                                               | Purpose                              |
+| -------------------------------------------------- | ------------------------------------ |
+| `/`                                                | Public home                          |
+| `/work`                                            | Portfolio and service filters        |
+| `/cases/:slug`                                     | Portfolio story                      |
+| `/transparency`                                    | Approved public project updates      |
+| `/quote`                                           | Quote and estimate builder           |
+| `/match`                                           | Package recommendation guide         |
+| `/look`                                            | Event and room planner               |
+| `/login`                                           | Sign-in and account creation         |
+| `/book/:quoteId`                                   | Proposal, contract, and booking flow |
+| `/portal`                                          | Client project dashboard             |
+| `/portal/:projectId`                               | Client project workspace             |
+| `/portal/:projectId/receipts/:receiptId`           | Client digital receipt               |
+| `/portal/profile`                                  | Client profile                       |
+| `/studio`                                          | Studio production desk               |
+| `/studio/pipeline`                                 | Production jobs                      |
+| `/studio/briefs`                                   | Briefs                               |
+| `/studio/reviews`                                  | Client reviews                       |
+| `/studio/runsheet`                                 | Production run sheet                 |
+| `/studio/crew`                                     | Crew workspace                       |
+| `/studio/collaboration`                            | Team chat                            |
+| `/studio/live/:projectId`                          | Live project view                    |
+| `/studio/gear`, `/studio/vendors`, `/studio/merch` | Production resources                 |
+| `/studio/marketing`                                | Case Forge                           |
+| `/studio/profile`                                  | Team profile                         |
+| `/admin`                                           | Admin dashboard                      |
+| `/admin/receipts`                                  | Finance ledger                       |
+| `/api/auth/*`                                      | Authentication endpoints             |
 
 Compatibility paths `/client`, `/studio/admin`, and `/studio/receipts` redirect
 to the current Client Portal or Admin destinations.
@@ -264,28 +264,35 @@ a non-empty schema.
 
 ## Configuration and deployment
 
-The production deployment uses Vercel, Supabase PostgreSQL, Cloudflare DNS, and
-Resend for transactional email. Keep secrets in Vercel's server-side
-environment settings. Do not commit credentials, place them in browser-visible
-`VITE_` variables, or copy secret values into this README. For direct traffic
-to Vercel through Cloudflare DNS, use the exact records Vercel displays and
-leave the Cloudflare records DNS-only (proxy disabled). See
+The production deployment uses Vercel, Supabase PostgreSQL and Storage,
+Cloudflare DNS, and Resend for transactional email. Keep secrets in Vercel's
+server-side environment settings. Do not commit credentials, place them in
+browser-visible `VITE_` variables, or copy secret values into this README.
+`SUPABASE_URL` is a public project URL; the build exposes only this URL to
+construct links to the public media bucket. For direct traffic to Vercel
+through Cloudflare DNS, use the exact records Vercel displays and leave the
+Cloudflare records DNS-only (proxy disabled). See
 [Google sign-in and domain setup](./docs/google-auth-setup.md).
 
-Common server-side configuration:
+Common server-side and build-time configuration:
 
-| Variable | Purpose |
-| --- | --- |
-| `DATABASE_URL` | Supabase transaction-pooler PostgreSQL connection for app/serverless runtime. |
-| `DATABASE_MIGRATION_URL` | Supabase direct PostgreSQL connection for build-time schema migrations. Falls back to `DATABASE_URL` if unset. |
-| `BETTER_AUTH_URL` | Canonical public app URL used by authentication; use the verified custom domain when configured. |
-| `BETTER_AUTH_SECRET` | Secret used to protect authentication sessions. |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Google OAuth credentials. |
-| `RESEND_API_KEY`, `RESEND_FROM_EMAIL` | Optional passwordless sign-in email delivery. |
-| `STUDIO_ADMIN_EMAIL` | Verified email that receives initial Admin access. |
-| `PAYMENT_MODE` or `PAYMENT_PROVIDER_MODE` | Payment mode; live payments require a trusted adapter. |
-| `PAYMENT_PROVIDER`, `PAYMENT_PROVIDER_URL`, `PAYMENT_PROVIDER_API_KEY` | Trusted payment adapter configuration. |
-| `PAYMENT_CURRENCY` | Payment currency; defaults to `KES`. |
+| Variable                                                               | Purpose                                                                                                        |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`                                                         | Supabase transaction-pooler PostgreSQL connection for app/serverless runtime.                                  |
+| `DATABASE_MIGRATION_URL`                                               | Supabase direct PostgreSQL connection for build-time schema migrations. Falls back to `DATABASE_URL` if unset. |
+| `SUPABASE_URL`                                                         | Public Supabase project URL; the build exposes only this URL to construct public catalog-media links.          |
+| `BETTER_AUTH_URL`                                                      | Canonical public app URL used by authentication; use the verified custom domain when configured.               |
+| `BETTER_AUTH_SECRET`                                                   | Secret used to protect authentication sessions.                                                                |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`                             | Google OAuth credentials.                                                                                      |
+| `RESEND_API_KEY`, `RESEND_FROM_EMAIL`                                  | Optional passwordless sign-in email delivery.                                                                  |
+| `STUDIO_ADMIN_EMAIL`                                                   | Verified email that receives initial Admin access.                                                             |
+| `PAYMENT_MODE` or `PAYMENT_PROVIDER_MODE`                              | Payment mode; live payments require a trusted adapter.                                                         |
+| `PAYMENT_PROVIDER`, `PAYMENT_PROVIDER_URL`, `PAYMENT_PROVIDER_API_KEY` | Trusted payment adapter configuration.                                                                         |
+| `PAYMENT_CURRENCY`                                                     | Payment currency; defaults to `KES`.                                                                           |
+
+`SUPABASE_SECRET_KEY` is a write-capable Storage administration credential.
+Use it only in a trusted local administration environment when managing
+uploads; never expose it through `VITE_` variables or browser code.
 
 The authentication, Cloudflare DNS, and callback URL setup are documented in
 [docs/google-auth-setup.md](./docs/google-auth-setup.md). Configure production
@@ -297,6 +304,15 @@ the exact DNS records Vercel provides in Cloudflare. Use DNS-only records for
 direct Vercel traffic. Update `BETTER_AUTH_URL` and the Google OAuth authorized
 origin/callback to the canonical HTTPS domain. Resend's domain-verification
 records should also be copied from Resend into Cloudflare DNS.
+
+The public portfolio images, Live Sound collection, commercial films, and home
+hero media are stored in the public Supabase Storage bucket
+`randy-production-media`. The app serves them from `catalog/`,
+`portfolio/commercial-equipment/`, and `hero/`; Supabase tracks uploaded object
+metadata in its Storage tables. Original source files remain in the repository
+or in the ignored `.media-source/` directory for the separately added media.
+`SUPABASE_URL` must be available to the Vercel build so the client can generate
+public object URLs.
 
 ## Project layout
 

@@ -405,6 +405,29 @@
   animation: ticker 42s linear infinite;
 }
 
+.ticker-window {
+  overflow: hidden;
+  padding-right: 3.5rem;
+  -webkit-mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 5%,
+    black 82%,
+    transparent 92%
+  );
+  mask-image: linear-gradient(to right, transparent, black 5%, black 82%, transparent 92%);
+}
+
+@media (min-width: 48rem) {
+  .ticker-window {
+    padding-right: 4.5rem;
+  }
+}
+
+.ticker-track.ticker-paused {
+  animation-play-state: paused;
+}
+
 .ken-burn {
   animation: ken 18s ease-in-out alternate infinite;
 }

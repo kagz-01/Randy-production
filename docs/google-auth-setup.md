@@ -69,10 +69,10 @@ them in `VITE_` variables or browser code.
 
 Configure these values from the Supabase project's **Connect** panel:
 
-| Variable | Connection type | Used for |
-| --- | --- | --- |
-| `DATABASE_URL` | Supabase shared transaction pooler | App and Better Auth queries from Vercel serverless functions. |
-| `DATABASE_MIGRATION_URL` | Supabase direct PostgreSQL connection | Schema migrations during deployment builds. |
+| Variable                 | Connection type                       | Used for                                                      |
+| ------------------------ | ------------------------------------- | ------------------------------------------------------------- |
+| `DATABASE_URL`           | Supabase shared transaction pooler    | App and Better Auth queries from Vercel serverless functions. |
+| `DATABASE_MIGRATION_URL` | Supabase direct PostgreSQL connection | Schema migrations during deployment builds.                   |
 
 Supabase recommends transaction pooling for serverless workloads and direct
 connections for migrations. Direct database connections may require IPv6
@@ -90,14 +90,30 @@ The database schema and Better Auth tables are managed by this application's
 SQL migrations. Do not enable Supabase Auth as a substitute without a separate
 authentication migration and implementation.
 
+## Public portfolio media
+
+The public Work catalog and homepage hero use the public Supabase Storage
+bucket `randy-production-media`. Occasion and event images are under
+`catalog/`; Live Sound files are under `catalog/live-sound/`; commercial
+equipment films and their poster images are under
+`portfolio/commercial-equipment/`; and hero WebM, MP4 fallback, and poster
+files are under `hero/`. Uploads through Supabase Storage create the
+corresponding object metadata in Supabase's `storage.objects` table.
+
+Set `SUPABASE_URL` in the Vercel build environment. The Vite configuration
+exposes only that public project URL to the client so it can build public
+object URLs; never expose `SUPABASE_SECRET_KEY` or another write-capable key
+through a `VITE_` variable. These assets are public by design. Do not store
+private or client-confidential media in this bucket.
+
 ## Vercel environment variables
 
 In the Randy Production Vercel project, add these variables for **Production**:
 
-| Variable               | Value                                     |
-| ---------------------- | ----------------------------------------- |
-| `GOOGLE_CLIENT_ID`     | The OAuth client ID from Google Cloud     |
-| `GOOGLE_CLIENT_SECRET` | The OAuth client secret from Google Cloud |
+| Variable               | Value                                                              |
+| ---------------------- | ------------------------------------------------------------------ |
+| `GOOGLE_CLIENT_ID`     | The OAuth client ID from Google Cloud                              |
+| `GOOGLE_CLIENT_SECRET` | The OAuth client secret from Google Cloud                          |
 | `BETTER_AUTH_URL`      | Canonical HTTPS domain, e.g. `https://randy-production.vercel.app` |
 
 The production deployment must also have `BETTER_AUTH_SECRET`, `DATABASE_URL`,

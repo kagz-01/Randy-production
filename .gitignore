@@ -1,6 +1,7 @@
 .agent
 .vercel
 .tanstack
+.media-source/
 
 # Local env — commit .env.example only, never secrets
 .env

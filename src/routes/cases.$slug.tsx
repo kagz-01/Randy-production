@@ -25,10 +25,25 @@ function CaseNotFound() {
 function CasePage() {
   const { work } = Route.useLoaderData();
   const stills = work.stills;
+  const videos = work.videos;
+  const filmCount = videos.filter((video) => video.kind === "film").length;
+  const demoCount = videos.filter((video) => video.kind === "demonstration").length;
+  const videoSummary = [
+    filmCount > 0 ? `${filmCount} ${filmCount === 1 ? "film" : "films"}` : null,
+    demoCount > 0 ? `${demoCount} sound ${demoCount === 1 ? "demo" : "demos"}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const galleryImages = useMemo(
     () => [work.image, ...stills].filter(Boolean),
     [stills, work.image],
   );
+  const mediaSummary = [
+    `${galleryImages.length} ${galleryImages.length === 1 ? "image" : "images"}`,
+    videoSummary || null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const serviceLabel =
     SERVICES.find((service) => service.key === work.service)?.label ?? work.service;
   const storyTitle =
@@ -129,9 +144,9 @@ function CasePage() {
                     </span>
                   </div>
                   <div>
-                    <span className="mb-1 block text-paper/40">Photographs</span>
+                    <span className="mb-1 block text-paper/40">Media</span>
                     <span className="inline-block rounded-full border border-paper/15 bg-paper/5 px-2 py-1.5 text-[10px] text-paper/90">
-                      {galleryImages.length}
+                      {mediaSummary}
                     </span>
                   </div>
                   <div>
@@ -205,6 +220,40 @@ function CasePage() {
               </div>
             </div>
 
+            {videos.length > 0 ? (
+              <section className="mt-8 border-t border-paper/10 pt-6" aria-label="Project videos">
+                <div className="mb-4">
+                  <p className="text-[10px] uppercase tracking-[0.22em] text-blue-2">
+                    Moving image
+                  </p>
+                  <h2 className="mt-2 text-2xl tracking-tight text-paper">
+                    {filmCount > 0 ? "Films from this collection" : "Sound system demonstrations"}
+                  </h2>
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  {videos.map((video) => (
+                    <figure
+                      key={video.src}
+                      className="overflow-hidden rounded-[1.1rem] border border-paper/10 bg-[#09151d]"
+                    >
+                      <video
+                        controls
+                        playsInline
+                        preload="none"
+                        poster={video.poster || undefined}
+                        aria-label={video.title}
+                        className="aspect-video w-full bg-black object-contain"
+                      >
+                        <source src={video.src} type="video/webm" />
+                        Your browser does not support embedded video.
+                      </video>
+                      <figcaption className="p-3 text-sm text-paper/80">{video.title}</figcaption>
+                    </figure>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+
             <div className="mt-8 flex items-center justify-between border-t border-paper/10 pt-5">
               <Link
                 to="/work"
@@ -217,7 +266,7 @@ function CasePage() {
                 <span aria-hidden>→</span>
               </Link>
               <span className="text-[10px] uppercase tracking-[0.18em] text-paper/60">
-                {galleryImages.length} photographs
+                {mediaSummary}
               </span>
             </div>
           </section>

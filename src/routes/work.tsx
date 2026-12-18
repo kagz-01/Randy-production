@@ -4,25 +4,40 @@ import { SiteNav } from "@/components/site/nav";
 import { SERVICES, WORK, type ServiceKey } from "@/data/catalog";
 
 export const Route = createFileRoute("/work")({
-  validateSearch: (search: Record<string, unknown>): { service?: ServiceKey } => {
+  validateSearch: (search: Record<string, unknown>): { service?: ServiceKey; media?: "film" } => {
     const service = SERVICES.find(({ key }) => key === search.service)?.key;
-    return service ? { service } : {};
+    const media = search.media === "film" ? "film" : undefined;
+    return {
+      ...(service ? { service } : {}),
+      ...(media ? { media } : {}),
+    };
   },
   component: WorkPage,
 });
 
 function WorkPage() {
-  const { service: activeService } = Route.useSearch();
+  const { service: activeService, media: activeMedia } = Route.useSearch();
   const navigate = useNavigate();
   const serviceFilters = useMemo(
     () => SERVICES.filter((service) => WORK.some((story) => story.service === service.key)),
+    [],
+  );
+  const filmItems = useMemo(
+    () =>
+      WORK.flatMap((story) =>
+        story.videos.filter((video) => video.kind === "film").map((video) => ({ story, video })),
+      ),
     [],
   );
   const visibleStories = useMemo(
     () => (activeService ? WORK.filter((story) => story.service === activeService) : WORK),
     [activeService],
   );
-  const photoCount = WORK.reduce((count, story) => count + story.stills.length + 1, 0);
+  const imageCount = WORK.reduce((count, story) => count + story.stills.length + 1, 0);
+  const demoCount = WORK.reduce(
+    (count, story) => count + story.videos.filter((video) => video.kind === "demonstration").length,
+    0,
+  );
 
   return (
     <div className="min-h-dvh bg-void text-paper">
@@ -30,21 +45,24 @@ function WorkPage() {
       <main className="shell pb-20 pt-28 md:pt-32">
         <header className="max-w-3xl">
           <p className="eyebrow text-blue-2">
-            The portfolio · {photoCount} photographs · {WORK.length} stories
+            The portfolio · {imageCount} images · {filmItems.length} films · {demoCount} sound demos
+            · {WORK.length} stories
           </p>
           <h1 className="mt-3 max-w-[16ch] text-[2.8rem] leading-[0.88] tracking-[-0.075em] text-paper md:text-[5rem]">
             Real moments, kept in full.
           </h1>
           <p className="mt-5 max-w-2xl text-base leading-relaxed text-mist md:text-lg">
-            Browse the complete catalog as occasion-led stories. Every photograph stays in its
-            original frame, and each description sticks to what the images show.
+            Browse by service or open Films to watch the commercial video work directly. Each
+            project keeps its original frame and a description grounded in what the media shows.
           </p>
         </header>
 
-        <nav className="mt-8 flex flex-wrap gap-2" aria-label="Filter portfolio by service">
+        <nav className="mt-8 flex flex-wrap gap-2" aria-label="Filter portfolio">
           <ServiceFilter
-            active={!activeService}
-            onClick={() => void navigate({ to: "/work", search: { service: undefined } })}
+            active={!activeService && !activeMedia}
+            onClick={() =>
+              void navigate({ to: "/work", search: { service: undefined, media: undefined } })
+            }
           >
             All stories ({WORK.length})
           </ServiceFilter>
@@ -53,20 +71,75 @@ function WorkPage() {
             return (
               <ServiceFilter
                 key={service.key}
-                active={activeService === service.key}
-                onClick={() => void navigate({ to: "/work", search: { service: service.key } })}
+                active={!activeMedia && activeService === service.key}
+                onClick={() =>
+                  void navigate({
+                    to: "/work",
+                    search: { service: service.key, media: undefined },
+                  })
+                }
               >
                 {service.label} ({count})
               </ServiceFilter>
             );
           })}
+          <ServiceFilter
+            active={activeMedia === "film"}
+            onClick={() =>
+              void navigate({ to: "/work", search: { service: undefined, media: "film" } })
+            }
+          >
+            Films ({filmItems.length})
+          </ServiceFilter>
         </nav>
 
-        <section className="mt-8" aria-label="Portfolio stories">
-          {visibleStories.length > 0 ? (
+        <section
+          className="mt-8"
+          aria-label={activeMedia === "film" ? "Portfolio films" : "Portfolio stories"}
+        >
+          {activeMedia === "film" ? (
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {filmItems.map(({ story, video }) => (
+                <article
+                  key={video.src}
+                  className="overflow-hidden rounded-xl border border-paper/10 bg-ink/60"
+                >
+                  <video
+                    controls
+                    playsInline
+                    preload="none"
+                    poster={video.poster}
+                    aria-label={video.title}
+                    className="aspect-video w-full bg-[#071119] object-cover"
+                  >
+                    <source src={video.src} type="video/webm" />
+                    Your browser does not support embedded video.
+                  </video>
+                  <div className="space-y-3 p-4 md:p-5">
+                    <p className="text-[10px] uppercase tracking-[0.2em] text-blue-2">
+                      Film · {story.event}
+                    </p>
+                    <h2 className="font-serif text-2xl leading-tight text-paper">{video.title}</h2>
+                    <p className="text-sm leading-relaxed text-mist">{story.title}</p>
+                    <Link
+                      to="/cases/$slug"
+                      params={{ slug: story.id }}
+                      className="inline-flex min-h-11 items-center gap-2 border-t border-paper/10 pt-3 text-[10px] uppercase tracking-[0.16em] text-paper transition-colors hover:text-blue-2"
+                    >
+                      View project story <span aria-hidden>→</span>
+                    </Link>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : visibleStories.length > 0 ? (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {visibleStories.map((story, index) => {
-                const imageCount = story.stills.length + 1;
+                const storyImageCount = story.stills.length + 1;
+                const filmCount = story.videos.filter((video) => video.kind === "film").length;
+                const demoCount = story.videos.filter(
+                  (video) => video.kind === "demonstration",
+                ).length;
                 const serviceLabel =
                   SERVICES.find((service) => service.key === story.service)?.label ?? story.service;
 
@@ -85,7 +158,13 @@ function WorkPage() {
                         className="size-full object-contain transition-transform duration-500 group-hover:scale-[1.02]"
                       />
                       <span className="absolute bottom-3 left-3 rounded-full border border-paper/20 bg-void/75 px-3 py-1 text-[10px] uppercase tracking-[0.16em] text-paper/85 backdrop-blur">
-                        {imageCount} photographs
+                        {storyImageCount} {storyImageCount === 1 ? "image" : "images"}
+                        {filmCount > 0
+                          ? ` · ${filmCount} ${filmCount === 1 ? "film" : "films"}`
+                          : ""}
+                        {demoCount > 0
+                          ? ` · ${demoCount} sound ${demoCount === 1 ? "demo" : "demos"}`
+                          : ""}
                       </span>
                     </div>
                     <div className="space-y-3 p-4 md:p-5">
@@ -112,7 +191,7 @@ function WorkPage() {
             </div>
           ) : (
             <p className="rounded-xl border border-paper/10 bg-ink/60 p-6 text-mist">
-              There are no catalog stories in this service yet.
+              There are no catalog stories in this selection yet.
             </p>
           )}
         </section>

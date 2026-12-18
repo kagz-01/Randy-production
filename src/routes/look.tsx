@@ -5,6 +5,7 @@ import { SiteNav } from "@/components/site/nav";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EVENT_TYPES, GUEST_BANDS, type EventType } from "@/data/catalog";
+import { catalogMediaUrl } from "@/data/catalog-media";
 import {
   DEFAULT_EVENT_PLAN,
   EVENT_PLAN_FOCAL_POINTS,
@@ -21,7 +22,7 @@ import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/look")({ component: EventPlannerPage });
 
-const INSPIRATION_IMAGE = "/catalog/decor/IMG_0953.webp";
+const INSPIRATION_IMAGE = catalogMediaUrl("catalog/decor/IMG_0953.webp");
 const MAX_UPLOAD_BYTES = 8 * 1024 * 1024;
 const MAX_FOCAL_POINTS = 8;
 const SELECT_CLASS =

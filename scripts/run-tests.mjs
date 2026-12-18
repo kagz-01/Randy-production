@@ -3,6 +3,10 @@ import { globSync } from "node:fs";
 
 const mjsTests = globSync("scripts/**/*.test.mjs");
 const tsTests = globSync("src/lib/**/*.test.ts");
+const testEnv = {
+  ...process.env,
+  SUPABASE_URL: "https://randy-test.supabase.co",
+};
 
 let failed = false;
 
@@ -11,7 +15,7 @@ if (mjsTests.length > 0) {
   const r = spawnSync(
     "node",
     ["--test", ...mjsTests],
-    { stdio: "inherit" }
+    { stdio: "inherit", env: testEnv }
   );
   if (r.status !== 0) failed = true;
 }
@@ -21,7 +25,7 @@ if (tsTests.length > 0) {
   const r = spawnSync(
     "node",
     ["--experimental-strip-types", "--test", ...tsTests],
-    { stdio: "inherit" }
+    { stdio: "inherit", env: testEnv }
   );
   if (r.status !== 0) failed = true;
 }

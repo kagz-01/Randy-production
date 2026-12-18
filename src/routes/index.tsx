@@ -1,47 +1,55 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { motion, useScroll, useTransform } from "motion/react";
-import { Aperture, ArrowRight, ArrowDown, Clapperboard, Layers3 } from "lucide-react";
+import { Aperture, ArrowRight, ArrowDown, Clapperboard, Layers3, Pause, Play } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { SiteFooter, SiteNav } from "@/components/site/nav";
-import { GlassCard, Reveal } from "@/components/site/fx";
-import { Button } from "@/components/ui/button";
-import { PILLAR_LINE, SERVICES, WORK } from "@/data/catalog";
+import { Reveal } from "@/components/site/fx";
+import { buttonVariants } from "@/components/ui/button";
+import { PILLAR_LINE, SERVICES, WORK, type ServiceKey } from "@/data/catalog";
+import { catalogMediaUrl } from "@/data/catalog-media";
 import { getLivePulse } from "@/lib/server/studio";
 
 export const Route = createFileRoute("/")({ component: Home });
 
-const HERO_VIDEO_URL = "/videos/hero.mp4?v=2026-10-29";
-const HERO_POSTER_URL = "/images/hero-poster.webp";
+const HERO_WEBM_URL = catalogMediaUrl("hero/hero.webm");
+const HERO_MP4_URL = catalogMediaUrl("hero/hero.mp4");
+const HERO_POSTER_URL = catalogMediaUrl("hero/hero-poster.webp");
 
-const STORY = [
+const STORY: readonly {
+  step: string;
+  moment: string;
+  title: string;
+  body: string;
+  services: readonly ServiceKey[];
+}[] = [
   {
     step: "01",
-    title: "We start with your goal",
-    body: "Not a moodboard from another city. What must this night, film, or brand actually do — sell, launch, mourn, celebrate, convince?",
+    moment: "Before",
+    title: "First, we find the point of it.",
+    body: "A wedding, launch, campaign or live event starts with what you want people to feel or do. We shape the brief before choosing the production.",
+    services: ["brand"],
   },
   {
     step: "02",
-    title: "Plan the production",
-    body: "Agree on the venue, schedule, services and responsibilities before the event day.",
+    moment: "In the room",
+    title: "Then we make the room work.",
+    body: "Stage, sound and styling come together around your guests, your message and the moment—not as disconnected supplier lists.",
+    services: ["stage", "sound", "decor"],
   },
   {
     step: "03",
-    title: "Coordinate the event",
-    body: "Bring the production plan, crew and suppliers together around the agreed schedule.",
+    moment: "After",
+    title: "The story keeps moving.",
+    body: "A film carries the moments worth returning to beyond the room, the event day or the launch itself.",
+    services: ["film"],
   },
-  {
-    step: "04",
-    title: "Hand over the work",
-    body: "Deliver the agreed film, photographs or other project materials after the event.",
-  },
-] as const;
+];
 
 function Home() {
   const featuredWork = WORK[0];
-  const portfolioServices = SERVICES.flatMap((service) => {
-    const stories = WORK.filter((story) => story.service === service.key);
-    return stories.length > 0 ? [{ ...service, stories }] : [];
-  });
+  const featuredFilm = WORK.flatMap((story) =>
+    story.videos.filter((video) => video.kind === "film").map((video) => ({ story, video })),
+  )[0];
   const heroRef = useRef<HTMLDivElement>(null);
   const heroVideoRef = useRef<HTMLVideoElement>(null);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
@@ -98,7 +106,7 @@ function Home() {
         >
           <video
             ref={heroVideoRef}
-            key={HERO_VIDEO_URL}
+            key={HERO_WEBM_URL}
             className="size-full object-cover object-[92%_center] ken-burn md:object-center"
             autoPlay={!prefersReducedMotion}
             muted
@@ -109,7 +117,8 @@ function Home() {
             aria-hidden="true"
             tabIndex={-1}
           >
-            <source src={HERO_VIDEO_URL} type="video/mp4" />
+            <source src={HERO_WEBM_URL} type="video/webm" />
+            <source src={HERO_MP4_URL} type="video/mp4" />
           </video>
           <div className="absolute inset-0 bg-linear-to-t from-void via-void/75 to-void/60" />
           <div className="absolute inset-0 bg-linear-to-r from-void/90 via-void/35 to-transparent" />
@@ -126,42 +135,109 @@ function Home() {
             </span>
           </h1>
           <p className="mt-4 max-w-xl text-[1rem] leading-relaxed text-paper/80 md:text-[1.2rem] md:leading-relaxed">
-            A production studio for weddings, live events, launches and brand stories — planned with
-            precision, staged with intention, and delivered without the usual agency drag.
+            From weddings and live events to launches and brand films, one team plans the
+            production, builds the room and captures what matters.
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-3 md:mt-8">
-            <Link to="/quote">
-              <Button variant="primary" size="lg">
-                Get a Quote
-                <ArrowRight className="size-4" />
-              </Button>
+            <Link
+              to="/quote"
+              className={`${buttonVariants({ variant: "primary", size: "lg" })} cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2`}
+            >
+              Start your quote
+              <ArrowRight className="size-4" aria-hidden />
             </Link>
-            <Link to="/work">
-              <Button variant="line" size="lg">
-                See the work
-              </Button>
-            </Link>
+            <a
+              href="#film-story"
+              className={`${buttonVariants({ variant: "line", size: "lg" })} cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2`}
+            >
+              Watch a film
+            </a>
           </div>
           <a
             href="#story"
-            className="mt-6 hidden items-center gap-2 text-[10px] uppercase tracking-[0.28em] text-mist transition-colors hover:text-paper md:inline-flex md:mt-8"
+            className="mt-6 hidden items-center gap-2 text-[10px] uppercase tracking-[0.28em] text-mist transition-colors hover:text-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2 md:inline-flex md:mt-8"
           >
             The story
-            <ArrowDown className="size-3.5" />
+            <ArrowDown className="size-3.5" aria-hidden />
           </a>
         </motion.div>
       </section>
 
       <StatsTicker />
 
+      {featuredFilm ? (
+        <section
+          id="film-story"
+          className="shell relative z-1 scroll-mt-24 py-14 md:py-20"
+          aria-labelledby="film-story-heading"
+        >
+          <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
+            <div className="max-w-3xl">
+              <p className="eyebrow text-blue-2">Film · A story in motion</p>
+              <h2
+                id="film-story-heading"
+                className="mt-3 max-w-[16ch] font-serif text-4xl tracking-tighter text-paper md:text-6xl"
+              >
+                The room empties. The story keeps moving.
+              </h2>
+              <p className="mt-4 max-w-2xl text-base leading-relaxed text-mist md:text-lg">
+                Here is one film from our commercial collection. Product and event films can carry a
+                story beyond the showroom, launch or live moment.
+              </p>
+            </div>
+            <span className="eyebrow whitespace-nowrap text-mist">01 / Film portfolio</span>
+          </div>
+
+          <figure className="mt-7 overflow-hidden rounded-xl border border-paper/10 bg-ink">
+            <video
+              controls
+              playsInline
+              preload="none"
+              poster={featuredFilm.video.poster}
+              aria-label={featuredFilm.video.title}
+              className="aspect-video w-full bg-[#071119] object-cover"
+            >
+              <source src={featuredFilm.video.src} type="video/webm" />
+              Your browser does not support embedded video.
+            </video>
+            <figcaption className="flex flex-col gap-4 border-t border-paper/10 p-4 sm:flex-row sm:items-center sm:justify-between md:p-5">
+              <div>
+                <p className="text-[10px] uppercase tracking-[0.18em] text-blue-2">
+                  {featuredFilm.story.event} · {featuredFilm.story.title}
+                </p>
+                <p className="mt-1 font-serif text-xl text-paper">{featuredFilm.video.title}</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+                <Link
+                  to="/work"
+                  search={{ media: "film" }}
+                  className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm text-paper underline-offset-4 transition-colors hover:text-blue-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2"
+                >
+                  Browse all films
+                  <ArrowRight className="size-4" aria-hidden />
+                </Link>
+                <Link
+                  to="/quote"
+                  search={{ services: "film" }}
+                  className={`${buttonVariants({ variant: "primary", size: "lg" })} cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2`}
+                >
+                  Plan a production
+                  <ArrowRight className="size-4" aria-hidden />
+                </Link>
+              </div>
+            </figcaption>
+          </figure>
+        </section>
+      ) : null}
+
       <section className="shell relative z-1 py-12 md:py-16" aria-labelledby="start-heading">
         <Reveal>
-          <p className="eyebrow">Your next step</p>
+          <p className="eyebrow">Choose how to begin</p>
           <h2
             id="start-heading"
             className="mt-3 font-serif text-3xl tracking-tighter text-paper md:text-5xl"
           >
-            Start with what you know.
+            Start with the part you know.
           </h2>
         </Reveal>
         <div className="mt-6 grid gap-3 md:grid-cols-3">
@@ -198,84 +274,54 @@ function Home() {
         </div>
       </section>
 
-      <section id="story" className="shell relative z-1 scroll-mt-24 py-16 md:py-28">
-        <Reveal>
-          <Header title="Design is not the brief. Experience is." />
-        </Reveal>
-        <div className="mt-7 grid gap-7 md:grid-cols-[0.95fr_1.05fr] md:items-end md:gap-12">
-          <Reveal delay={0.05}>
-            <p className="max-w-lg text-[1rem] leading-relaxed text-paper/80 md:text-[1.2rem] md:leading-relaxed">
-              A polished visual is easy. A moment that feels right in the room, on camera, and in
-              the memory is what actually matters.
-            </p>
-          </Reveal>
-          <Reveal
-            delay={0.12}
-            className="space-y-4 text-[0.96rem] leading-relaxed text-mist md:text-base"
-          >
-            <p>
-              We work across events, producing films, visual identity, styling, stage design and
-              content systems — all in one flow so the story stays coherent from brief to guest
-              arrival.
-            </p>
-            <p>
-              Whether it is a wedding, a launch, a gala, or a live production, we build the
-              experience around the real goal: emotion, clarity, trust and a finish that feels
-              effortless when the room opens.
-            </p>
-          </Reveal>
-        </div>
-        <div className="mt-8 grid gap-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3">
-          {portfolioServices.map((service, i) => (
-            <Reveal key={service.key} delay={i * 0.05} className="h-full">
-              <Link
-                to="/work"
-                search={{ service: service.key }}
-                className="group grid h-full grid-cols-[7rem_minmax(0,1fr)] overflow-hidden rounded-xl border border-paper/10 bg-ink/60 transition-colors hover:border-blue/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2 sm:grid-cols-[8rem_minmax(0,1fr)]"
-              >
-                <img
-                  src={service.stories[0].image}
-                  alt=""
-                  loading="lazy"
-                  className="size-full min-h-32 object-contain transition-transform duration-500 group-hover:scale-[1.03]"
-                />
-                <span className="flex flex-col justify-center p-4">
-                  <span className="text-[10px] uppercase tracking-[0.18em] text-blue-2">
-                    {service.label}
-                  </span>
-                  <span className="mt-2 font-serif text-xl text-paper">
-                    {service.stories.length}{" "}
-                    {service.stories.length === 1 ? "project story" : "project stories"}
-                  </span>
-                  <span className="mt-3 text-xs text-mist group-hover:text-paper">
-                    Browse this work →
-                  </span>
-                </span>
-              </Link>
-            </Reveal>
-          ))}
-        </div>
-      </section>
-
-      <section className="relative z-1 border-y border-paper/10 bg-ink/70 py-20 backdrop-blur-sm md:py-28">
+      <section
+        id="story"
+        className="relative z-1 scroll-mt-24 border-y border-paper/10 bg-ink/70 py-16 backdrop-blur-sm md:py-24"
+        aria-labelledby="service-story-heading"
+      >
         <div className="shell">
-          <Reveal>
-            <Header title="From the first brief to the final hand-off." />
-          </Reveal>
-          <ol className="mt-8 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {STORY.map((s, i) => (
-              <li key={s.step}>
-                <Reveal delay={i * 0.07} className="h-full">
-                  <GlassCard className="h-full min-h-45 p-4 md:min-h-55 md:p-5">
-                    <p className="text-[9px] uppercase tracking-[0.2em] text-blue-2">{s.step}</p>
-                    <h3 className="mt-3 text-lg leading-tight text-paper md:text-[1.65rem]">
-                      {s.title}
-                    </h3>
-                    <p className="mt-3 text-sm leading-relaxed text-mist md:text-[0.9rem]">
-                      {s.body}
-                    </p>
-                  </GlassCard>
-                </Reveal>
+          <div className="grid gap-5 md:grid-cols-[1fr_0.8fr] md:items-end md:gap-12">
+            <div>
+              <p className="eyebrow text-blue-2">How the work comes together</p>
+              <h2
+                id="service-story-heading"
+                className="mt-3 max-w-[13ch] font-serif text-4xl tracking-tighter text-paper md:text-6xl"
+              >
+                One brief. Three moments.
+              </h2>
+            </div>
+            <p className="max-w-xl text-base leading-relaxed text-mist md:text-lg">
+              We connect creative direction, event production and film around what your project
+              needs—so the idea, the room and the story feel like parts of the same experience.
+            </p>
+          </div>
+
+          <ol className="mt-8 border-y border-paper/10">
+            {STORY.map((step) => (
+              <li
+                key={step.step}
+                className="grid gap-4 border-b border-paper/10 py-6 last:border-b-0 md:grid-cols-[5.5rem_minmax(0,1.05fr)_minmax(0,1fr)] md:gap-8 md:py-8"
+              >
+                <div className="flex items-center gap-3 md:flex-col md:items-start md:gap-1">
+                  <span className="font-serif text-2xl tabular-nums text-blue-2">{step.step}</span>
+                  <span className="eyebrow">{step.moment}</span>
+                </div>
+                <div>
+                  <h3 className="font-serif text-2xl leading-tight text-paper md:text-3xl">
+                    {step.title}
+                  </h3>
+                  <p className="mt-3 max-w-xl text-sm leading-relaxed text-mist md:text-base">
+                    {step.body}
+                  </p>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2 md:grid-cols-1 xl:grid-cols-2">
+                  {step.services.map((serviceKey) => {
+                    const service = SERVICES.find((item) => item.key === serviceKey);
+                    if (!service)
+                      throw new Error(`Unknown service in homepage story: ${serviceKey}`);
+                    return <ServiceLink key={service.key} service={service} />;
+                  })}
+                </div>
               </li>
             ))}
           </ol>
@@ -339,7 +385,10 @@ function Home() {
           </div>
         </div>
         <div className="mt-8">
-          <Link to="/work" className="text-sm text-blue-2 underline-offset-4 hover:underline">
+          <Link
+            to="/work"
+            className="text-sm text-blue-2 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2"
+          >
             Explore all catalog stories →
           </Link>
         </div>
@@ -366,19 +415,21 @@ function Home() {
         <div className="shell py-12 text-center md:py-16">
           <Reveal>
             <h2 className="mx-auto max-w-4xl font-serif text-4xl text-paper md:text-5xl lg:text-6xl">
-              Make the next one unforgettable.
+              Let’s make your next one unforgettable.
             </h2>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
-              <Link to="/quote">
-                <Button variant="primary" size="lg">
-                  Get a Quote
-                  <ArrowRight className="size-4" />
-                </Button>
+              <Link
+                to="/quote"
+                className={`${buttonVariants({ variant: "primary", size: "lg" })} cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2`}
+              >
+                Start your quote
+                <ArrowRight className="size-4" aria-hidden />
               </Link>
-              <Link to="/work">
-                <Button variant="line" size="lg">
-                  See the work
-                </Button>
+              <Link
+                to="/work"
+                className={`${buttonVariants({ variant: "line", size: "lg" })} cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2`}
+              >
+                Browse the work
               </Link>
             </div>
           </Reveal>
@@ -394,11 +445,65 @@ function Header({ title }: { title: string }) {
   return <h2 className="section-title leading-[0.92] tracking-[-0.07em]">{title}</h2>;
 }
 
+function ServiceLink({ service }: { service: (typeof SERVICES)[number] }) {
+  const hasStories = WORK.some((story) => story.service === service.key);
+  const action =
+    service.key === "film" ? "Watch films" : hasStories ? "Explore the work" : "Plan this service";
+  const className =
+    "group flex min-h-20 cursor-pointer flex-col justify-center rounded-lg border border-paper/10 bg-void/40 px-4 py-3 transition-colors hover:border-blue/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2";
+  const content = (
+    <>
+      <span className="text-sm font-medium text-paper">{service.label}</span>
+      <span className="mt-1 text-xs leading-relaxed text-mist">{service.line}</span>
+      <span className="mt-2 inline-flex items-center gap-1 text-[10px] uppercase tracking-[0.14em] text-blue-2">
+        {action}
+        <ArrowRight className="size-3 transition-transform group-hover:translate-x-1" aria-hidden />
+      </span>
+    </>
+  );
+
+  if (service.key === "film") {
+    return (
+      <Link to="/work" search={{ media: "film" }} className={className}>
+        {content}
+      </Link>
+    );
+  }
+
+  return hasStories ? (
+    <Link to="/work" search={{ service: service.key }} className={className}>
+      {content}
+    </Link>
+  ) : (
+    <Link to="/quote" search={{ services: service.key }} className={className}>
+      {content}
+    </Link>
+  );
+}
+
 function StatsTicker() {
+  const [tickerPaused, setTickerPaused] = useState(false);
   const portfolioFacts = [
     {
       value: WORK.reduce((count, story) => count + story.stills.length + 1, 0),
-      label: "catalog photographs",
+      label: "catalog images",
+      suffix: "",
+    },
+    {
+      value: WORK.reduce(
+        (count, story) => count + story.videos.filter((video) => video.kind === "film").length,
+        0,
+      ),
+      label: "films in the portfolio",
+      suffix: "",
+    },
+    {
+      value: WORK.reduce(
+        (count, story) =>
+          count + story.videos.filter((video) => video.kind === "demonstration").length,
+        0,
+      ),
+      label: "sound demos",
       suffix: "",
     },
     { value: WORK.length, label: "curated stories", suffix: "" },
@@ -408,7 +513,7 @@ function StatsTicker() {
       suffix: "",
     },
   ];
-  const items = [...portfolioFacts, ...portfolioFacts, ...portfolioFacts];
+  const items = [...portfolioFacts, ...portfolioFacts];
 
   return (
     <div className="relative overflow-hidden border-y border-paper/10 bg-ink/80 py-4 backdrop-blur-sm md:py-5">
@@ -419,21 +524,41 @@ function StatsTicker() {
           </li>
         ))}
       </ul>
-      <div aria-hidden="true" className="ticker-track flex w-max gap-8 pr-8 md:gap-16 md:pr-16">
-        {items.map((s, i) => (
+      <div className="relative">
+        <div className="ticker-window">
           <div
-            key={`${s.label}-${i}`}
-            className="flex items-baseline gap-2 whitespace-nowrap md:gap-3"
+            aria-hidden="true"
+            className={`ticker-track flex w-max gap-8 pr-8 md:gap-16 md:pr-16${tickerPaused ? " ticker-paused" : ""}`}
           >
-            <span className="font-serif text-2xl tabular-nums text-paper md:text-4xl">
-              {s.value}
-              {s.suffix}
-            </span>
-            <span className="text-[9px] uppercase tracking-[0.18em] text-mist md:text-[11px] md:tracking-[0.2em]">
-              {s.label}
-            </span>
+            {items.map((fact, index) => (
+              <div
+                key={`${fact.label}-${index}`}
+                className="flex items-baseline gap-2 whitespace-nowrap md:gap-3"
+              >
+                <span className="font-serif text-2xl tabular-nums text-paper md:text-4xl">
+                  {fact.value}
+                  {fact.suffix}
+                </span>
+                <span className="text-[9px] uppercase tracking-[0.18em] text-mist md:text-[11px] md:tracking-[0.2em]">
+                  {fact.label}
+                </span>
+              </div>
+            ))}
           </div>
-        ))}
+        </div>
+        <button
+          type="button"
+          aria-label={tickerPaused ? "Resume portfolio statistics" : "Pause portfolio statistics"}
+          aria-pressed={tickerPaused}
+          onClick={() => setTickerPaused((paused) => !paused)}
+          className="absolute right-3 top-1/2 z-10 flex size-10 -translate-y-1/2 items-center justify-center rounded-full border border-paper/15 bg-ink text-paper shadow-lg transition-colors hover:border-paper/35 hover:bg-void focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2"
+        >
+          {tickerPaused ? (
+            <Play className="size-4" aria-hidden="true" />
+          ) : (
+            <Pause className="size-4" aria-hidden="true" />
+          )}
+        </button>
       </div>
     </div>
   );
@@ -457,7 +582,7 @@ function StartPathCard({
   return (
     <Link
       to={to}
-      className="glass glass-lift group relative flex h-full min-h-52 flex-col overflow-hidden rounded-lg p-5 md:p-6"
+      className="glass glass-lift group relative flex h-full min-h-52 cursor-pointer flex-col overflow-hidden rounded-lg p-5 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-2 md:p-6"
     >
       <span aria-hidden className="glass-sheen" />
       <div className="relative flex h-full flex-col">
