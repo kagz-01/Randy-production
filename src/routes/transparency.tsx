@@ -1,9 +1,13 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, CalendarDays, ExternalLink, MapPin, Ticket } from "lucide-react";
 import { SiteFooter, SiteNav } from "@/components/site/nav";
 import { Button } from "@/components/ui/button";
-import { getPublicTransparency } from "@/lib/server/studio";
+import { getPublicStudioEvents, getPublicTransparency } from "@/lib/server/studio";
+import {
+  STUDIO_EVENT_CATEGORIES,
+  type PublicStudioEventCard,
+} from "@/lib/studio-events";
 
 export const Route = createFileRoute("/transparency")({ component: TransparencyPage });
 
@@ -45,9 +49,13 @@ const STATUS_GROUPS: {
 
 function TransparencyPage() {
   const [productions, setProductions] = useState<PublicProduction[]>([]);
+  const [events, setEvents] = useState<PublicStudioEventCard[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
+  const [eventsLoading, setEventsLoading] = useState(true);
+  const [eventsError, setEventsError] = useState<string | null>(null);
+  const [eventsRetry, setEventsRetry] = useState(0);
   const groupedProductions = STATUS_GROUPS.map((group) => ({
     ...group,
     productions: productions
@@ -81,24 +89,218 @@ function TransparencyPage() {
     };
   }, [retry]);
 
+  useEffect(() => {
+    let active = true;
+    setEventsLoading(true);
+    setEventsError(null);
+    getPublicStudioEvents()
+      .then((rows) => {
+        if (active) setEvents(rows);
+      })
+      .catch((cause) => {
+        console.error("[transparency] Could not load public events", cause);
+        if (active) setEventsError("Upcoming events are temporarily unavailable.");
+      })
+      .finally(() => {
+        if (active) setEventsLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [eventsRetry]);
+
   return (
     <div className="min-h-dvh bg-void">
       <SiteNav />
       <main className="shell pb-20 pt-32">
         <p className="text-[10px] font-semibold uppercase tracking-[0.24em] text-blue-2">Studio Updates · Public view</p>
         <div className="mt-4 max-w-3xl">
-          <h1 className="font-serif text-5xl leading-tight text-paper md:text-7xl">What is on the production board.</h1>
+          <h1 className="font-serif text-5xl leading-tight text-paper md:text-7xl">
+            What’s on at the studio.
+          </h1>
           <p className="mt-5 max-w-2xl text-base leading-relaxed text-mist">
-            See selected events that are booked, in production, or delivered. A project appears here only when it has
-            been approved for public sharing.
+            Find events Randy is producing with partners, alongside selected production updates
+            cleared for public sharing.
           </p>
         </div>
+
+        <section
+          className="mt-12 border-t border-paper/10 pt-5"
+          aria-labelledby="upcoming-events-heading"
+        >
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-blue-2">
+                Studio-hosted and partner events
+              </p>
+              <h2 id="upcoming-events-heading" className="mt-1 text-2xl font-medium text-paper">
+                Upcoming events
+              </h2>
+            </div>
+            <p className="text-xs text-mist">
+              Event details and ticket links are published by the studio
+            </p>
+          </div>
+
+          {eventsError ? (
+            <div className="mt-5" role="alert">
+              <p className="text-sm text-red-300">{eventsError}</p>
+              <Button
+                type="button"
+                variant="line"
+                className="mt-3 min-h-11"
+                onClick={() => setEventsRetry((count) => count + 1)}
+              >
+                Try again
+              </Button>
+            </div>
+          ) : null}
+          {eventsLoading ? (
+            <p role="status" className="mt-5 text-sm text-mist">
+              Loading events…
+            </p>
+          ) : null}
+          {!eventsLoading && !eventsError && events.length === 0 ? (
+            <div className="mt-5 rounded-xl border border-paper/10 bg-ink/60 p-6 text-sm text-mist">
+              No upcoming events have been announced yet. Check back for updates.
+            </div>
+          ) : null}
+          {!eventsLoading && !eventsError && events.length > 0 ? (
+            <ul className="mt-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {events.map((event) => (
+                <li key={event.id}>
+                  <article className="flex h-full flex-col overflow-hidden rounded-xl border border-paper/10 bg-ink/70">
+                    {event.cover_image_url ? (
+                      <img
+                        src={event.cover_image_url}
+                        alt={event.cover_image_alt}
+                        className="aspect-[16/9] w-full object-cover"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div className="flex aspect-[16/9] items-center justify-center bg-paper/[0.03]">
+                        <CalendarDays className="size-8 text-blue-2" aria-hidden="true" />
+                      </div>
+                    )}
+                    <div className="flex flex-1 flex-col p-5">
+                      <div className="flex flex-wrap gap-2">
+                        <span className="rounded-full border border-paper/10 px-2.5 py-1 text-[10px] capitalize text-mist">
+                          {STUDIO_EVENT_CATEGORIES.find(
+                            (category) => category.value === event.category,
+                          )?.label}
+                        </span>
+                        {event.is_featured ? (
+                          <span className="rounded-full bg-blue/15 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-blue-2">
+                            Featured
+                          </span>
+                        ) : null}
+                        {event.status !== "published" ? (
+                          <span className="rounded-full border border-amber-200/20 bg-amber-200/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-amber-100">
+                            {event.status}
+                          </span>
+                        ) : null}
+                      </div>
+                      <h3 className="mt-3 font-serif text-2xl leading-tight text-paper">
+                        <a className="hover:text-blue-2" href={`/events/${event.slug}`}>
+                          {event.title}
+                        </a>
+                      </h3>
+                      <p className="mt-2 line-clamp-3 text-sm leading-relaxed text-mist">
+                        {event.summary}
+                      </p>
+                      <div className="mt-4 space-y-2 text-xs text-mist">
+                        {event.starts_at ? (
+                          <p className="flex items-start gap-2">
+                            <CalendarDays
+                              className="mt-0.5 size-3.5 shrink-0 text-blue-2"
+                              aria-hidden="true"
+                            />
+                            <time dateTime={event.starts_at}>
+                              {new Intl.DateTimeFormat("en-KE", {
+                                dateStyle: "medium",
+                                timeStyle: "short",
+                                timeZone: "Africa/Nairobi",
+                              }).format(new Date(event.starts_at))}
+                            </time>
+                          </p>
+                        ) : null}
+                        {event.venue_name ? (
+                          <p className="flex items-start gap-2">
+                            <MapPin
+                              className="mt-0.5 size-3.5 shrink-0 text-blue-2"
+                              aria-hidden="true"
+                            />
+                            <span>{event.venue_name}</span>
+                          </p>
+                        ) : null}
+                        {event.partner_name ? (
+                          <p>
+                            With{" "}
+                            {event.partner_url ? (
+                              <a
+                                href={event.partner_url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-paper underline decoration-paper/30 underline-offset-2 hover:decoration-paper"
+                              >
+                                {event.partner_name}
+                              </a>
+                            ) : (
+                              <span className="text-paper">{event.partner_name}</span>
+                            )}
+                          </p>
+                        ) : null}
+                      </div>
+                      <div className="mt-auto flex flex-wrap items-center gap-3 pt-5">
+                        <a
+                          href={`/events/${event.slug}`}
+                          className="inline-flex min-h-11 items-center gap-2 text-sm font-medium text-paper hover:text-blue-2"
+                        >
+                          Event details
+                          <ArrowRight className="size-4" aria-hidden="true" />
+                        </a>
+                        {event.status === "published" &&
+                        event.ticket_status === "available" &&
+                        event.ticket_url ? (
+                          <a
+                            href={event.ticket_url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex min-h-11 items-center gap-2 rounded-md bg-blue px-4 text-sm font-medium text-paper transition-colors hover:bg-blue-2"
+                          >
+                            <Ticket className="size-4" aria-hidden="true" />
+                            {event.ticket_label || "Get tickets"}
+                            <ExternalLink className="size-3.5" aria-hidden="true" />
+                          </a>
+                        ) : (
+                          <span className="text-xs text-mist">
+                            {event.status === "postponed"
+                              ? "New date to be announced"
+                              : event.status === "cancelled"
+                                ? "This event is cancelled"
+                                : event.ticket_status === "not_required"
+                                  ? "No ticket required"
+                                  : event.ticket_status === "sold_out"
+                                    ? "Sold out"
+                                    : event.ticket_status === "closed"
+                                      ? "Registration closed"
+                                      : "Ticket details coming soon"}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </article>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
 
         <section className="mt-12 border-t border-paper/10 pt-5">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-[0.18em] text-mist">Public projects</p>
-              <h2 className="mt-1 text-xl font-medium text-paper">Project updates</h2>
+              <h2 className="mt-1 text-xl font-medium text-paper">Production updates</h2>
             </div>
             <p className="text-xs text-mist">Read-only · status and dates from the production board</p>
           </div>
@@ -161,8 +363,8 @@ function TransparencyPage() {
 
         <aside className="mt-12 rounded-xl border border-paper/10 bg-ink/60 p-5 md:p-7">
           <p className="text-sm leading-relaxed text-mist">
-            Only project names, event types, statuses and dates approved for public sharing appear here. Client contact
-            details, budgets, internal notes and private conversations stay off this page.
+            Event details and ticket links above are public. For production updates, only approved project names, event
+            types, statuses and dates appear; client contact details, budgets and internal notes stay private.
           </p>
           <div className="mt-5 flex flex-wrap gap-3">
             <Link

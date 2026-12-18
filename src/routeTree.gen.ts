@@ -23,6 +23,7 @@ import { Route as AdminIndexRouteImport } from './routes/admin/index'
 import { Route as AdminReceiptsRouteImport } from './routes/admin/receipts'
 import { Route as BookQuoteIdRouteImport } from './routes/book.$quoteId'
 import { Route as CasesSlugRouteImport } from './routes/cases.$slug'
+import { Route as EventsSlugRouteImport } from './routes/events.$slug'
 import { Route as LiveProjectIdRouteImport } from './routes/live.$projectId'
 import { Route as PortalIndexRouteImport } from './routes/portal/index'
 import { Route as PortalProjectIdRouteImport } from './routes/portal/$projectId'
@@ -113,6 +114,11 @@ const BookQuoteIdRoute = BookQuoteIdRouteImport.update({
 const CasesSlugRoute = CasesSlugRouteImport.update({
   id: '/cases/$slug',
   path: '/cases/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const EventsSlugRoute = EventsSlugRouteImport.update({
+  id: '/events/$slug',
+  path: '/events/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LiveProjectIdRoute = LiveProjectIdRouteImport.update({
@@ -236,6 +242,7 @@ export interface FileRoutesByFullPath {
   '/admin/receipts': typeof AdminReceiptsRoute
   '/book/$quoteId': typeof BookQuoteIdRoute
   '/cases/$slug': typeof CasesSlugRoute
+  '/events/$slug': typeof EventsSlugRoute
   '/live/$projectId': typeof LiveProjectIdRoute
   '/portal/$projectId': typeof PortalProjectIdRouteWithChildren
   '/portal/profile': typeof PortalProfileRoute
@@ -271,6 +278,7 @@ export interface FileRoutesByTo {
   '/admin/receipts': typeof AdminReceiptsRoute
   '/book/$quoteId': typeof BookQuoteIdRoute
   '/cases/$slug': typeof CasesSlugRoute
+  '/events/$slug': typeof EventsSlugRoute
   '/live/$projectId': typeof LiveProjectIdRoute
   '/portal/$projectId': typeof PortalProjectIdRouteWithChildren
   '/portal/profile': typeof PortalProfileRoute
@@ -309,6 +317,7 @@ export interface FileRoutesById {
   '/admin/receipts': typeof AdminReceiptsRoute
   '/book/$quoteId': typeof BookQuoteIdRoute
   '/cases/$slug': typeof CasesSlugRoute
+  '/events/$slug': typeof EventsSlugRoute
   '/live/$projectId': typeof LiveProjectIdRoute
   '/portal/$projectId': typeof PortalProjectIdRouteWithChildren
   '/portal/profile': typeof PortalProfileRoute
@@ -348,6 +357,7 @@ export interface FileRouteTypes {
     | '/admin/receipts'
     | '/book/$quoteId'
     | '/cases/$slug'
+    | '/events/$slug'
     | '/live/$projectId'
     | '/portal/$projectId'
     | '/portal/profile'
@@ -383,6 +393,7 @@ export interface FileRouteTypes {
     | '/admin/receipts'
     | '/book/$quoteId'
     | '/cases/$slug'
+    | '/events/$slug'
     | '/live/$projectId'
     | '/portal/$projectId'
     | '/portal/profile'
@@ -420,6 +431,7 @@ export interface FileRouteTypes {
     | '/admin/receipts'
     | '/book/$quoteId'
     | '/cases/$slug'
+    | '/events/$slug'
     | '/live/$projectId'
     | '/portal/$projectId'
     | '/portal/profile'
@@ -457,6 +469,7 @@ export interface RootRouteChildren {
   WorkRoute: typeof WorkRoute
   BookQuoteIdRoute: typeof BookQuoteIdRoute
   CasesSlugRoute: typeof CasesSlugRoute
+  EventsSlugRoute: typeof EventsSlugRoute
   LiveProjectIdRoute: typeof LiveProjectIdRoute
   PortalProjectIdRoute: typeof PortalProjectIdRouteWithChildren
   PortalProfileRoute: typeof PortalProfileRoute
@@ -562,6 +575,13 @@ declare module '@tanstack/react-router' {
       path: '/cases/$slug'
       fullPath: '/cases/$slug'
       preLoaderRoute: typeof CasesSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/events/$slug': {
+      id: '/events/$slug'
+      path: '/events/$slug'
+      fullPath: '/events/$slug'
+      preLoaderRoute: typeof EventsSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/live/$projectId': {
@@ -790,6 +810,7 @@ const rootRouteChildren: RootRouteChildren = {
   WorkRoute: WorkRoute,
   BookQuoteIdRoute: BookQuoteIdRoute,
   CasesSlugRoute: CasesSlugRoute,
+  EventsSlugRoute: EventsSlugRoute,
   LiveProjectIdRoute: LiveProjectIdRoute,
   PortalProjectIdRoute: PortalProjectIdRouteWithChildren,
   PortalProfileRoute: PortalProfileRoute,

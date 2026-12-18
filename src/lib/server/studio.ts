@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware, optionalAuthMiddleware } from "@/lib/auth/middleware";
 import { DEV_USER_ID } from "@/lib/auth/verify.server";
@@ -6,6 +6,12 @@ import { getSql } from "@/lib/db";
 import { getPreviewRole } from "@/lib/preview-fixtures.server";
 import { isPreviewFixturesEnabled } from "@/lib/env.server";
 import { priceQuote, type QuoteInput } from "@/lib/pricing";
+import {
+  studioEventDateTimeToIso,
+  studioEventInputSchema,
+  type PublicStudioEventCard,
+  type StudioEventRow,
+} from "@/lib/studio-events";
 import { confirmInvoicePayment, getPaymentProviderStatus } from "@/lib/payments/provider";
 import type { ServiceKey, VenueType } from "@/data/catalog";
 
@@ -343,6 +349,46 @@ export const getPublicTransparency = createServerFn({ method: "GET" }).handler(a
     limit 30
   `;
 });
+
+export const getPublicStudioEvents = createServerFn({ method: "GET" }).handler(async () => {
+  const sql = await getSql();
+  return sql<PublicStudioEventCard>`
+    select id, slug, title, category, summary, starts_at::text as starts_at,
+      venue_name, cover_image_url,
+      cover_image_alt, partner_name, partner_url, ticket_url, ticket_label,
+      ticket_status, status, is_featured
+    from studio_events
+    where status in ('published', 'postponed', 'cancelled')
+      and starts_at >= now()
+    order by is_featured desc, starts_at asc
+    limit 30
+  `;
+});
+
+export const getPublicStudioEvent = createServerFn({ method: "GET" })
+  .validator((input: { slug: string }) => {
+    const slug = input.slug.trim();
+    if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
+      throw new Error("Invalid event address.");
+    }
+    return { slug };
+  })
+  .handler(async ({ data }) => {
+    const sql = await getSql();
+    const rows = await sql<StudioEventRow>`
+      select id, slug, title, category, summary, description, programme,
+        age_guidance, accessibility, starts_at::text as starts_at,
+        ends_at::text as ends_at, venue_name, venue_address, venue_map_url,
+        cover_image_url, cover_image_alt, partner_name, partner_url,
+        ticket_provider_name, ticket_url, ticket_label, ticket_status, status,
+        is_featured
+      from studio_events
+      where slug = ${data.slug}
+        and status in ('published', 'postponed', 'cancelled', 'completed')
+      limit 1
+    `;
+    return rows[0] ?? null;
+  });
 
 export const getLivePulse = createServerFn({ method: "GET" }).handler(async () => {
   const sql = await getSql();
@@ -727,11 +773,11 @@ export const payMilestoneInvoice = createServerFn({ method: "POST" })
 export const reportOfflinePayment = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: {
-    invoiceId: string;
-    paymentMethod: "mpesa" | "bank_transfer" | "cash";
-    transactionReference: string;
-    paymentDate: string;
-    note?: string;
+      invoiceId: string;
+      paymentMethod: "mpesa" | "bank_transfer" | "cash";
+      transactionReference: string;
+      paymentDate: string;
+      note?: string;
   }) => input)
   .handler(async ({ context, data }) => {
     if (!data || typeof data.invoiceId !== "string" || !data.invoiceId.trim()) {
@@ -1190,6 +1236,138 @@ export const setJobShowcase = createServerFn({ method: "POST" })
       );
     }
     return updated[0];
+  });
+
+export const listAdminStudioEvents = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    await requireAdmin(context.userId);
+    const sql = await getSql();
+    return sql<StudioEventRow>`
+      select id, slug, title, category, summary, description, programme,
+        age_guidance, accessibility, starts_at::text as starts_at,
+        ends_at::text as ends_at, venue_name, venue_address, venue_map_url,
+        cover_image_url, cover_image_alt, partner_name, partner_url,
+        ticket_provider_name, ticket_url, ticket_label, ticket_status, status,
+        is_featured
+      from studio_events
+      order by
+        case when starts_at >= now() then 0 when starts_at is null then 2 else 1 end,
+        starts_at asc nulls last,
+        created_at desc
+    `;
+  });
+
+export const saveAdminStudioEvent = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => studioEventInputSchema.parse(input))
+  .handler(async ({ context, data }) => {
+    await requireAdmin(context.userId);
+    const sql = await getSql();
+    const startsAt = studioEventDateTimeToIso(data.startsAt);
+    const endsAt = studioEventDateTimeToIso(data.endsAt);
+    const fields = {
+      title: data.title,
+      category: data.category,
+      summary: data.summary,
+      description: data.description,
+      programme: data.programme,
+      ageGuidance: data.ageGuidance,
+      accessibility: data.accessibility,
+      startsAt,
+      endsAt,
+      venueName: data.venueName,
+      venueAddress: data.venueAddress,
+      venueMapUrl: data.venueMapUrl,
+      coverImageUrl: data.coverImageUrl,
+      coverImageAlt: data.coverImageAlt,
+      partnerName: data.partnerName,
+      partnerUrl: data.partnerUrl,
+      ticketProviderName: data.ticketProviderName,
+      ticketUrl: data.ticketUrl,
+      ticketLabel: data.ticketLabel || "Get tickets",
+      ticketStatus: data.ticketStatus,
+      status: data.status,
+      isFeatured: data.isFeatured,
+    };
+
+    if (data.id) {
+      const updated = await sql<StudioEventRow>`
+        update studio_events
+        set title = ${fields.title},
+          category = ${fields.category},
+          summary = ${fields.summary},
+          description = ${fields.description},
+          programme = ${fields.programme},
+          age_guidance = ${fields.ageGuidance},
+          accessibility = ${fields.accessibility},
+          starts_at = ${fields.startsAt},
+          ends_at = ${fields.endsAt},
+          venue_name = ${fields.venueName},
+          venue_address = ${fields.venueAddress},
+          venue_map_url = ${fields.venueMapUrl},
+          cover_image_url = ${fields.coverImageUrl},
+          cover_image_alt = ${fields.coverImageAlt},
+          partner_name = ${fields.partnerName},
+          partner_url = ${fields.partnerUrl},
+          ticket_provider_name = ${fields.ticketProviderName},
+          ticket_url = ${fields.ticketUrl},
+          ticket_label = ${fields.ticketLabel},
+          ticket_status = ${fields.ticketStatus},
+          status = ${fields.status},
+          is_featured = ${fields.isFeatured},
+          published_at = case
+            when ${fields.status} = 'published' and published_at is null then now()
+            else published_at
+          end,
+          updated_at = now()
+        where id = ${data.id}
+        returning id, slug, title, category, summary, description, programme,
+          age_guidance, accessibility, starts_at::text as starts_at,
+          ends_at::text as ends_at, venue_name, venue_address, venue_map_url,
+          cover_image_url, cover_image_alt, partner_name, partner_url,
+          ticket_provider_name, ticket_url, ticket_label, ticket_status, status,
+          is_featured
+      `;
+      if (!updated[0]) throw new Error("Event not found.");
+      return updated[0];
+    }
+
+    const id = randomUUID();
+    const slugBase =
+      fields.title
+        .normalize("NFKD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-|-$/g, "")
+        .slice(0, 72) || "event";
+    const slug = `${slugBase}-${id.slice(0, 8)}`;
+    const created = await sql<StudioEventRow>`
+      insert into studio_events (
+        id, slug, title, category, summary, description, programme, age_guidance,
+        accessibility, starts_at, ends_at, venue_name, venue_address, venue_map_url,
+        cover_image_url, cover_image_alt, partner_name, partner_url, ticket_provider_name,
+        ticket_url, ticket_label, ticket_status, status, is_featured, published_at, created_by
+      ) values (
+        ${id}, ${slug}, ${fields.title}, ${fields.category}, ${fields.summary},
+        ${fields.description}, ${fields.programme}, ${fields.ageGuidance},
+        ${fields.accessibility}, ${fields.startsAt}, ${fields.endsAt},
+        ${fields.venueName}, ${fields.venueAddress}, ${fields.venueMapUrl},
+        ${fields.coverImageUrl}, ${fields.coverImageAlt}, ${fields.partnerName},
+        ${fields.partnerUrl}, ${fields.ticketProviderName}, ${fields.ticketUrl},
+        ${fields.ticketLabel}, ${fields.ticketStatus}, ${fields.status}, ${fields.isFeatured},
+        ${fields.status === "published" ? new Date().toISOString() : null}, ${context.userId}
+      )
+      returning id, slug, title, category, summary, description, programme,
+        age_guidance, accessibility, starts_at::text as starts_at,
+        ends_at::text as ends_at, venue_name, venue_address, venue_map_url,
+        cover_image_url, cover_image_alt, partner_name, partner_url,
+        ticket_provider_name, ticket_url, ticket_label, ticket_status, status,
+        is_featured
+    `;
+    if (!created[0]) throw new Error("The event could not be saved.");
+    return created[0];
   });
 
 export const getMe = createServerFn({ method: "GET" })

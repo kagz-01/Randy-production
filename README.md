@@ -52,7 +52,7 @@ Visitors can learn about the studio and choose a starting point:
 - **Home (`/`)** introduces the services, selected work, and the next-step options.
 - **Our Work (`/work`)** displays project stories and filters them by service.
 - **A project story (`/cases/:slug`)** gives a closer look at an individual portfolio entry.
-- **Studio Updates (`/transparency`)** lists only projects explicitly approved for public sharing. It is read-only and does not expose client contact details, budgets, or internal notes.
+- **Studio Updates (`/transparency`)** shares upcoming public events alongside production updates explicitly approved for public sharing. Event pages include practical details and partner ticket links; the read-only page does not expose client contact details, budgets, or internal notes.
 
 ### 2. Plan
 
@@ -142,7 +142,9 @@ Admin is restricted to administrators:
   and manages team records.
 - **Finance & receipts** reviews financial and closeout information.
 - **Production operations** highlights readiness gaps and work needing review.
-- **Studio Updates** controls which eligible projects are approved for public
+- **Studio Updates** creates event drafts and publishes event details such as
+  dates, programme, venue, partners, and external ticket links, while also
+  controlling which eligible production projects are approved for public
   display.
 - **Knowledge base** curates sourced planning guidance used by Help Me Choose.
 - **Finance ledger (`/admin/receipts`)** reviews offline-payment reports,
@@ -158,7 +160,8 @@ gain administrator access by navigating directly to an Admin URL.
 | `/`                                                | Public home                          |
 | `/work`                                            | Portfolio and service filters        |
 | `/cases/:slug`                                     | Portfolio story                      |
-| `/transparency`                                    | Approved public project updates      |
+| `/transparency`                                    | Public events and approved project updates |
+| `/events/:slug`                                    | Public event details and ticket links |
 | `/quote`                                           | Quote and estimate builder           |
 | `/match`                                           | Package recommendation guide         |
 | `/look`                                            | Event and room planner               |

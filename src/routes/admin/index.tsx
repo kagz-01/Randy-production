@@ -30,6 +30,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { KnowledgeBaseTab } from "@/components/admin/knowledge-base-tab";
+import { StudioEventsPanel } from "@/components/admin/studio-events-panel";
 import { Input } from "@/components/ui/input";
 import { summarizeCloseoutBrief } from "@/lib/closeout-brief";
 import { summarizeJobReadiness, type JobReadinessRow } from "@/lib/operations-readiness";
@@ -465,7 +466,7 @@ function AdminDashboard() {
                   : activeTab === "operations"
                     ? "Review production readiness and work in motion."
                     : activeTab === "public-updates"
-                      ? "Choose which eligible projects appear on the public Studio Updates page."
+                      ? "Publish upcoming events and choose which eligible production projects appear publicly."
                       : "Curate, review, and publish cited guidance for Help Me Choose."}
           </p>
         </div>
@@ -2183,6 +2184,8 @@ function PublicUpdatesTab({
 
   return (
     <div className="space-y-6">
+      <StudioEventsPanel />
+
       <section className="rounded-xl border border-blue/20 bg-blue/5 p-5 md:p-6">
         <p className="text-sm leading-relaxed text-mist">
           Publishing a project makes its title, event type, status and date visible to anyone on the
