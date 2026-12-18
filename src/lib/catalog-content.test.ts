@@ -20,6 +20,9 @@ const draft = {
   stills: [],
   videos: [],
 };
+process.env.SUPABASE_URL = "https://randy-test.supabase.co";
+const publicMediaUrl =
+  "https://randy-test.supabase.co/storage/v1/object/public/randy-production-media/catalog/cover.webp";
 
 describe("catalog content validation", () => {
   it("accepts draft content while requiring secure URLs for linked media", () => {
@@ -29,16 +32,28 @@ describe("catalog content validation", () => {
         .success,
       false,
     );
+    assert.equal(
+      catalogStoryContentSchema.safeParse({ ...draft, image: "https://media.example.test/cover.jpg" })
+        .success,
+      false,
+    );
   });
 
   it("requires a cover image before publishing", () => {
     const parsedDraft = catalogStoryContentSchema.parse(draft);
     assert.throws(() => requirePublishableStory(parsedDraft), /cover image/i);
     assert.equal(
-      requirePublishableStory({ ...parsedDraft, image: "https://media.example.test/cover.webp" })
-        .image,
-      "https://media.example.test/cover.webp",
+      requirePublishableStory({ ...parsedDraft, image: publicMediaUrl }).image,
+      publicMediaUrl,
     );
+  });
+
+  it("allows private media references in drafts but rejects them for publication", () => {
+    const parsedDraft = catalogStoryContentSchema.parse({
+      ...draft,
+      image: "catalog-media://6aee9a31-e2d6-4d60-a823-288dce67b2fd",
+    });
+    assert.throws(() => requirePublishableStory(parsedDraft), /promoted media/i);
   });
 
   it("limits Content Editors to their own stories and revisions", () => {

@@ -125,10 +125,11 @@ Phase 1 authorization foundation is in place. Phase 2 is in progress:
 - Work, case-detail, and Case Forge pages read published database content.
   Draft changes stay out of public reads until an explicit publish.
 - The current editor can manage story copy, service, order, archive/restore,
-  existing media URLs, and published history.
+  approved public media URLs, private uploads, signed previews, and published
+  history. Verified staged media is copied to the public bucket on publish.
 
-Still required before Phase 2 is complete: authenticated media uploads to a
-private staging bucket, server-side file validation, signed draft previews,
-promotion to the public bucket only on publish, and media reference/deletion
-safety. The editor currently accepts existing HTTPS media URLs; it does not
-upload files. Homepage content remains in Phase 3.
+Still required before Phase 2 is complete: provision the private
+`randy-production-media-staging` bucket in Supabase, verify the live upload and
+promotion flow against that project, and add media reference/deletion safety
+and orphan cleanup. The implementation accepts only the approved public
+Supabase bucket or verified staged assets. Homepage content remains in Phase 3.

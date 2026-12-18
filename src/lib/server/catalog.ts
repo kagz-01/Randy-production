@@ -13,11 +13,21 @@ import {
   type CatalogStoryContent,
   type CatalogStoryRevision,
 } from "@/lib/catalog-content";
+import {
+  CATALOG_MEDIA_CONTENT_TYPES,
+  CATALOG_MEDIA_STAGING_BUCKET,
+  catalogMediaReferences,
+  catalogMediaTypeDetails,
+  resolveCatalogMediaReferences,
+  validateCatalogMediaSize,
+  type CatalogMediaType,
+} from "@/lib/catalog-media-assets";
 import { authMiddleware } from "@/lib/auth/middleware";
-import { hasAdminPermission } from "@/lib/admin-access";
+import { hasAdminPermission, type AdminAccess } from "@/lib/admin-access";
 import { requireAdminPermission } from "@/lib/server/studio";
 
 const storyIdSchema = z.string().trim().min(1).max(120);
+const mediaAssetIdSchema = z.string().uuid();
 const storyDraftInputSchema = z
   .object({
     storyId: storyIdSchema.optional(),
@@ -36,6 +46,30 @@ const publishInputSchema = z.object({ storyId: storyIdSchema }).strict();
 const rollbackInputSchema = z
   .object({ storyId: storyIdSchema, revisionId: z.number().int().positive() })
   .strict();
+const catalogMediaUploadInputSchema = z
+  .object({
+    originalName: z.string().trim().min(1).max(255),
+    contentType: z.enum(CATALOG_MEDIA_CONTENT_TYPES),
+    byteSize: z.number().int().positive().max(250 * 1024 * 1024),
+  })
+  .strict();
+const catalogMediaPreviewInputSchema = z
+  .object({ assetIds: z.array(mediaAssetIdSchema).max(300) })
+  .strict()
+  .refine(({ assetIds }) => new Set(assetIds).size === assetIds.length, {
+    message: "A media asset can only appear once in a preview request.",
+  });
+
+type CatalogMediaDbRow = {
+  id: string;
+  created_by: string;
+  original_name: string;
+  content_type: CatalogMediaType;
+  byte_size: number | string;
+  staging_path: string;
+  public_path: string | null;
+  status: "uploading" | "staged" | "published" | "rejected";
+};
 
 type CatalogDbRow = {
   id: string;
@@ -94,7 +128,90 @@ async function ensureInitialCatalog(sql: Sql) {
 }
 
 function normalizePublicStory(id: string, value: unknown): CatalogStory {
-  return { id, ...parseContent(value) };
+  return { id, ...requirePublishableStory(parseContent(value)) };
+}
+
+function canManageAllCatalogMedia(access: AdminAccess) {
+  return access.isOwner || access.roles.includes("admin");
+}
+
+async function findCatalogMediaAssets(
+  sql: Sql,
+  assetIds: string[],
+  userId: string,
+  access: AdminAccess,
+): Promise<CatalogMediaDbRow[]> {
+  if (!assetIds.length) return [];
+  const rows = await sql<CatalogMediaDbRow>`
+    select id, created_by, original_name, content_type, byte_size,
+      staging_path, public_path, status
+    from catalog_media_assets
+    where id = any(${assetIds}::uuid[])
+  `;
+  if (rows.length !== assetIds.length) {
+    throw new Error("One or more media uploads no longer exist. Upload them again.");
+  }
+  for (const row of rows) {
+    if (
+      row.status !== "staged" &&
+      row.status !== "published"
+    ) {
+      throw new Error(`"${row.original_name}" has not been verified for use yet.`);
+    }
+    if (!canManageAllCatalogMedia(access) && row.created_by !== userId) {
+      throw new Error("Content Editors can only use media they uploaded.");
+    }
+  }
+  return rows;
+}
+
+async function promoteDraftMedia(
+  sql: Sql,
+  content: CatalogStoryContent,
+  userId: string,
+  access: AdminAccess,
+): Promise<CatalogStoryContent> {
+  const assetIds = catalogMediaReferences(content);
+  if (!assetIds.length) return content;
+  const assets = await findCatalogMediaAssets(sql, assetIds, userId, access);
+  const storage = await import("@/lib/catalog-storage.server");
+  const publicPaths = new Map<string, string>();
+
+  for (const asset of assets) {
+    if (asset.status === "published" && asset.public_path) {
+      publicPaths.set(asset.id.toLowerCase(), asset.public_path);
+      continue;
+    }
+    const extension = catalogMediaTypeDetails(asset.content_type).extension;
+    const destinationPath = `catalog/${asset.id}.${extension}`;
+    await storage.promoteStagedCatalogMedia(
+      asset.staging_path,
+      destinationPath,
+      asset.content_type,
+      Number(asset.byte_size),
+    );
+    const promoted = await sql<{ id: string }>`
+      update catalog_media_assets
+      set status = 'published', public_path = ${destinationPath}, updated_at = now()
+      where id = ${asset.id} and status = 'staged'
+      returning id
+    `;
+    if (!promoted[0]) {
+      const current = await sql<{ status: string; public_path: string | null }>`
+        select status, public_path from catalog_media_assets where id = ${asset.id}
+      `;
+      if (current[0]?.status !== "published" || current[0].public_path !== destinationPath) {
+        throw new Error(`"${asset.original_name}" could not be marked as published media.`);
+      }
+    }
+    publicPaths.set(asset.id.toLowerCase(), destinationPath);
+  }
+
+  return resolveCatalogMediaReferences(content, (assetId) => {
+    const path = publicPaths.get(assetId.toLowerCase());
+    if (!path) throw new Error("A media asset could not be promoted.");
+    return storage.publicCatalogMediaUrl(path);
+  });
 }
 
 async function getAdminStories(sql: Sql): Promise<CatalogAdminStory[]> {
@@ -145,6 +262,142 @@ export const listAdminCatalog = createServerFn({ method: "GET" })
     return rows.map((row) => ({ ...row, content: parseContent(row.content) }));
   });
 
+export const createCatalogMediaUpload = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => catalogMediaUploadInputSchema.parse(input))
+  .handler(async ({ context, data }) => {
+    await requireAdminPermission(context.userId, "content.write");
+    const { extension } = catalogMediaTypeDetails(data.contentType);
+    validateCatalogMediaSize(data.contentType, data.byteSize);
+    const originalName = data.originalName
+      .split(/[\\/]/)
+      .at(-1)
+      ?.split("")
+      .filter((character) => {
+        const code = character.charCodeAt(0);
+        return code >= 32 && code !== 127;
+      })
+      .join("")
+      .trim()
+      .slice(0, 200);
+    if (!originalName) throw new Error("Choose a valid file name.");
+
+    const assetId = crypto.randomUUID();
+    const stagingPath = `catalog-staging/${assetId}.${extension}`;
+    const sql = await getSql();
+    await sql`
+      insert into catalog_media_assets (
+        id, created_by, original_name, content_type, byte_size, staging_path
+      )
+      values (
+        ${assetId}, ${context.userId}, ${originalName}, ${data.contentType},
+        ${data.byteSize}, ${stagingPath}
+      )
+    `;
+    try {
+      const storage = await import("@/lib/catalog-storage.server");
+      const signedUrl = await storage.createCatalogMediaUploadUrl(stagingPath, data.byteSize);
+      return { assetId, signedUrl, contentType: data.contentType };
+    } catch (cause) {
+      await sql`
+        update catalog_media_assets
+        set status = 'rejected', updated_at = now()
+        where id = ${assetId} and status = 'uploading'
+      `;
+      throw cause;
+    }
+  });
+
+export const completeCatalogMediaUpload = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => mediaAssetIdSchema.parse(input))
+  .handler(async ({ context, data: assetId }) => {
+    await requireAdminPermission(context.userId, "content.write");
+    const sql = await getSql();
+    const rows = await sql<CatalogMediaDbRow>`
+      select id, created_by, original_name, content_type, byte_size,
+        staging_path, public_path, status
+      from catalog_media_assets where id = ${assetId}
+    `;
+    const asset = rows[0];
+    if (!asset || asset.created_by !== context.userId) {
+      throw new Error("This upload does not belong to your account.");
+    }
+    if (asset.status === "staged" || asset.status === "published") return { ok: true as const };
+    if (asset.status !== "uploading") {
+      throw new Error("This upload is no longer available. Start a new upload.");
+    }
+
+    const storage = await import("@/lib/catalog-storage.server");
+    try {
+      validateCatalogMediaSize(asset.content_type, Number(asset.byte_size));
+      await storage.verifyStagedCatalogMedia(
+        asset.staging_path,
+        asset.content_type,
+        Number(asset.byte_size),
+      );
+    } catch (verificationError) {
+      await sql`
+        update catalog_media_assets
+        set status = 'rejected', updated_at = now()
+        where id = ${asset.id} and status = 'uploading'
+      `;
+      try {
+        await storage.deleteCatalogMediaObject(CATALOG_MEDIA_STAGING_BUCKET, asset.staging_path);
+      } catch (cleanupError) {
+        throw new AggregateError(
+          [verificationError, cleanupError],
+          "The uploaded file failed verification and its private staging object could not be removed.",
+        );
+      }
+      throw verificationError;
+    }
+
+    const staged = await sql<{ id: string }>`
+      update catalog_media_assets
+      set status = 'staged', updated_at = now()
+      where id = ${asset.id} and status = 'uploading'
+      returning id
+    `;
+    if (!staged[0]) {
+      const current = await sql<{ status: string }>`
+        select status from catalog_media_assets where id = ${asset.id}
+      `;
+      if (current[0]?.status !== "staged") {
+        throw new Error("The verified upload changed before it could be saved.");
+      }
+    }
+    await sql`
+      insert into admin_audit_log (actor_user_id, target_user_id, action, details)
+      values (
+        ${context.userId}, null, 'catalog.media.staged',
+        jsonb_build_object('asset_id', ${asset.id}::text, 'content_type', ${asset.content_type}::text)
+      )
+    `;
+    return { ok: true as const };
+  });
+
+export const getCatalogMediaPreviewUrls = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => catalogMediaPreviewInputSchema.parse(input))
+  .handler(async ({ context, data }) => {
+    const access = await requireAdminPermission(context.userId, "content.read");
+    if (!data.assetIds.length) return {} as Record<string, string>;
+    const sql = await getSql();
+    const assets = await findCatalogMediaAssets(sql, data.assetIds, context.userId, access);
+    const storage = await import("@/lib/catalog-storage.server");
+    const previews = await Promise.all(
+      assets.map(async (asset) => {
+        const url =
+          asset.status === "published" && asset.public_path
+            ? storage.publicCatalogMediaUrl(asset.public_path)
+            : await storage.createCatalogMediaPreviewUrl(asset.staging_path);
+        return [asset.id.toLowerCase(), url] as const;
+      }),
+    );
+    return Object.fromEntries(previews);
+  });
+
 export const listCatalogRevisions = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => publishInputSchema.parse(input))
@@ -169,6 +422,12 @@ export const saveCatalogDraft = createServerFn({ method: "POST" })
     const sql = await getSql();
     await ensureInitialCatalog(sql);
     const content = catalogStoryContentSchema.parse(data.content);
+    await findCatalogMediaAssets(
+      sql,
+      catalogMediaReferences(content),
+      context.userId,
+      access,
+    );
     const storyId = data.storyId ?? `${slugify(content.title)}-${crypto.randomUUID().slice(0, 6)}`;
     if (data.storyId) {
       const ownerRows = await sql<{ created_by: string | null }>`
@@ -243,7 +502,10 @@ export const publishCatalogStory = createServerFn({ method: "POST" })
     ) {
       throw new Error("Content Editors can only publish their own saved drafts.");
     }
-    const content = requirePublishableStory(parseContent(rows[0].draft_content));
+    const draftContent = parseContent(rows[0].draft_content);
+    const content = requirePublishableStory(
+      await promoteDraftMedia(sql, draftContent, context.userId, access),
+    );
     const result = await sql<{ id: string }>`
       with current_story as (
         select id, published_content, draft_content
@@ -266,7 +528,7 @@ export const publishCatalogStory = createServerFn({ method: "POST" })
             updated_at = now()
         from current_story
         where story.id = current_story.id
-          and current_story.draft_content = ${JSON.stringify(content)}::jsonb
+          and current_story.draft_content = ${JSON.stringify(draftContent)}::jsonb
           and (
             ${access.isOwner || access.roles.includes("admin")}
             or (

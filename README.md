@@ -284,6 +284,7 @@ Common server-side and build-time configuration:
 | `DATABASE_URL`                                                         | Supabase transaction-pooler PostgreSQL connection for app/serverless runtime.                                  |
 | `DATABASE_MIGRATION_URL`                                               | Supabase direct PostgreSQL connection for build-time schema migrations. Falls back to `DATABASE_URL` if unset. |
 | `SUPABASE_URL`                                                         | Public Supabase project URL; the build exposes only this URL to construct public catalog-media links.          |
+| `SUPABASE_SECRET_KEY`                                                  | Server-only Storage credential for signed uploads, verification, previews, and media promotion.               |
 | `BETTER_AUTH_URL`                                                      | Canonical public app URL used by authentication; use the verified custom domain when configured.               |
 | `BETTER_AUTH_SECRET`                                                   | Secret used to protect authentication sessions.                                                                |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`                             | Google OAuth credentials.                                                                                      |
@@ -293,9 +294,9 @@ Common server-side and build-time configuration:
 | `PAYMENT_PROVIDER`, `PAYMENT_PROVIDER_URL`, `PAYMENT_PROVIDER_API_KEY` | Trusted payment adapter configuration.                                                                         |
 | `PAYMENT_CURRENCY`                                                     | Payment currency; defaults to `KES`.                                                                           |
 
-`SUPABASE_SECRET_KEY` is a write-capable Storage administration credential.
-Use it only in a trusted local administration environment when managing
-uploads; never expose it through `VITE_` variables or browser code.
+`SUPABASE_SECRET_KEY` is a write-capable Storage credential. Configure it only
+in trusted server environments such as Vercel; never expose it through `VITE_`
+variables, browser code, logs, or committed files.
 
 The authentication, Cloudflare DNS, and callback URL setup are documented in
 [docs/google-auth-setup.md](./docs/google-auth-setup.md). Configure production
@@ -316,6 +317,14 @@ metadata in its Storage tables. Original source files remain in the repository
 or in the ignored `.media-source/` directory for the separately added media.
 `SUPABASE_URL` must be available to the Vercel build so the client can generate
 public object URLs.
+
+Catalog uploads require a private Storage bucket named
+`randy-production-media-staging`, configured with a maximum object size of at
+least 250 MiB and the supported JPEG, PNG, WebP, MP4, and WebM types. The CMS
+checks that the staging bucket is private and the existing
+`randy-production-media` bucket is public. Uploaded files are verified
+server-side, draft previews use short-lived signed URLs, and only publishing
+copies staged files into the public bucket.
 
 ## Project layout
 

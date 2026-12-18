@@ -4,14 +4,15 @@ import { describe, it } from "node:test";
 const originalSupabaseUrl = process.env.SUPABASE_URL;
 process.env.SUPABASE_URL = "https://randy-test.supabase.co";
 const { WORK } = await import("../data/portfolio.ts");
-if (originalSupabaseUrl === undefined) delete process.env.SUPABASE_URL;
-else process.env.SUPABASE_URL = originalSupabaseUrl;
+const { catalogStoryContentSchema } = await import("./catalog-content.ts");
 
 const publicMediaPrefix =
   "https://randy-test.supabase.co/storage/v1/object/public/randy-production-media/";
 
 describe("production portfolio media", () => {
   it("serves the complete portfolio image catalog from the public bucket", () => {
+    process.env.SUPABASE_URL = "https://randy-test.supabase.co";
+    try {
     const imageCount = WORK.reduce((count, story) => count + story.stills.length + 1, 0);
     const videoCount = WORK.reduce((count, story) => count + story.videos.length, 0);
     const filmCount = WORK.reduce(
@@ -32,9 +33,21 @@ describe("production portfolio media", () => {
       WORK.every(
         (story) =>
           story.image.startsWith(publicMediaPrefix) &&
-          story.stills.every((image) => image.startsWith(publicMediaPrefix)),
+          story.stills.every((image) => image.startsWith(publicMediaPrefix)) &&
+          story.videos.every(
+            (video) =>
+              video.src.startsWith(publicMediaPrefix) &&
+              video.poster.startsWith(publicMediaPrefix),
+          ),
       ),
     );
+    for (const { id: _id, ...content } of WORK) {
+      assert.equal(catalogStoryContentSchema.safeParse(content).success, true);
+    }
+    } finally {
+      if (originalSupabaseUrl === undefined) delete process.env.SUPABASE_URL;
+      else process.env.SUPABASE_URL = originalSupabaseUrl;
+    }
   });
 
   it("adds the sound setup as a Live Sound story with its photos and clips", () => {

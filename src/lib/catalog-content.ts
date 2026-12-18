@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  isApprovedCatalogPublicMediaUrl,
+  isCatalogMediaReference,
+} from "./catalog-media-assets.ts";
 
 export const CATALOG_SERVICE_KEYS = ["film", "brand", "stage", "sound", "decor"] as const;
 export type CatalogServiceKey = (typeof CATALOG_SERVICE_KEYS)[number];
@@ -9,12 +13,9 @@ const secureMediaUrl = z
   .max(2_048)
   .refine((value) => {
     if (!value) return true;
-    try {
-      return new URL(value).protocol === "https:";
-    } catch {
-      return false;
-    }
-  }, "Media links must use a valid HTTPS URL.");
+    if (isCatalogMediaReference(value)) return true;
+    return isApprovedCatalogPublicMediaUrl(value);
+  }, "Media links must use the approved public Supabase Storage bucket or a verified staged upload.");
 
 export const catalogStoryContentSchema = z
   .object({
@@ -88,6 +89,12 @@ export function canRollbackCatalogRevision(
 
 export function requirePublishableStory(content: CatalogStoryContent): CatalogStoryContent {
   if (!content.image) throw new Error("Add a cover image before publishing this story.");
+  if (
+    [content.image, ...content.stills, ...content.videos.flatMap((video) => [video.src, video.poster])]
+      .some(isCatalogMediaReference)
+  ) {
+    throw new Error("Publishable stories must use promoted media, not private staging assets.");
+  }
   if (content.videos.some((video) => !video.src || !video.poster)) {
     throw new Error("Every video needs a source URL and poster image before publishing.");
   }

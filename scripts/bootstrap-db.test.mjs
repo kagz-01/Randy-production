@@ -32,6 +32,7 @@ test("schema.sql bootstraps the complete database idempotently", async () => {
       "catalog_stories",
       "catalog_seed_state",
       "catalog_story_revisions",
+      "catalog_media_assets",
       "jobs",
       "quotes",
       "invoices",
@@ -220,6 +221,59 @@ test("catalog CMS migration creates draft, publish, and revision storage idempot
       db.query(
         `insert into catalog_stories (id, slug, status)
          values ('invalid-story', 'invalid-story', 'published')`,
+      ),
+      /check constraint/i,
+    );
+  } finally {
+    await db.close();
+  }
+});
+
+test("catalog media migration tracks private uploads and public promotion idempotently", async () => {
+  const db = new PGlite();
+  await db.waitReady;
+  try {
+    await db.exec("create table profiles (user_id text primary key)");
+    const migration = await readFile(join(migrationsDir, "0004_catalog_media_assets.sql"), "utf8");
+    await db.exec(migration);
+    await db.exec(migration);
+
+    const columns = await db.query(
+      `select column_name from information_schema.columns
+       where table_schema = 'public' and table_name = 'catalog_media_assets'`,
+    );
+    const columnNames = new Set(columns.rows.map((row) => row.column_name));
+    for (const column of [
+      "created_by",
+      "original_name",
+      "content_type",
+      "byte_size",
+      "staging_path",
+      "public_path",
+      "status",
+    ]) {
+      assert.ok(columnNames.has(column), `missing catalog_media_assets.${column}`);
+    }
+
+    await assert.rejects(
+      db.query(
+        `insert into catalog_media_assets
+         (id, created_by, original_name, content_type, byte_size, staging_path)
+         values ('6aee9a31-e2d6-4d60-a823-288dce67b2fd', 'editor', 'fake.svg',
+           'image/svg+xml', 32, 'staging/fake.svg')`,
+      ),
+    );
+    await db.query("insert into profiles (user_id) values ('editor')");
+    await db.query(
+      `insert into catalog_media_assets
+       (id, created_by, original_name, content_type, byte_size, staging_path)
+       values ('6aee9a31-e2d6-4d60-a823-288dce67b2fd', 'editor', 'cover.webp',
+         'image/webp', 32, 'staging/6aee9a31-e2d6-4d60-a823-288dce67b2fd.webp')`,
+    );
+    await assert.rejects(
+      db.query(
+        `update catalog_media_assets set status = 'published'
+         where id = '6aee9a31-e2d6-4d60-a823-288dce67b2fd'`,
       ),
       /check constraint/i,
     );

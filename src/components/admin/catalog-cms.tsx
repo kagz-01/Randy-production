@@ -1,11 +1,24 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowDown, ArrowUp, Eye, Plus, RotateCcw, Save, Send, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, Eye, Plus, RotateCcw, Save, Send, Trash2, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { CATALOG_SERVICE_KEYS, type CatalogAdminStory, type CatalogStoryContent, type CatalogStoryRevision } from "@/lib/catalog-content";
+import {
+  CATALOG_SERVICE_KEYS,
+  type CatalogAdminStory,
+  type CatalogStoryContent,
+  type CatalogStoryRevision,
+} from "@/lib/catalog-content";
+import {
+  catalogMediaReferences,
+  isCatalogMediaReference,
+  resolveCatalogMediaReferences,
+} from "@/lib/catalog-media-assets";
 import {
   archiveCatalogStory,
+  completeCatalogMediaUpload,
+  createCatalogMediaUpload,
+  getCatalogMediaPreviewUrls,
   listAdminCatalog,
   listCatalogRevisions,
   publishCatalogStory,
@@ -53,12 +66,22 @@ export function CatalogCms() {
   const [canWrite, setCanWrite] = useState(false);
   const [canPublish, setCanPublish] = useState(false);
   const [isAdminUser, setIsAdminUser] = useState(false);
+  const [uploadingField, setUploadingField] = useState<string | null>(null);
+  const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
 
   const selectedStory = useMemo(
     () => stories.find((story) => story.id === selectedId) ?? null,
     [selectedId, stories],
+  );
+  const previewContent = useMemo(
+    () =>
+      resolveCatalogMediaReferences(
+        content,
+        (assetId) => previewUrls[assetId.toLowerCase()] ?? "",
+      ),
+    [content, previewUrls],
   );
   const load = useCallback(async (targetId: string | null = null) => {
     setLoading(true);
@@ -111,6 +134,7 @@ export function CatalogCms() {
     setSelectedId(story.id);
     setContent(story.content);
     setPreview(false);
+    setPreviewUrls({});
     void listCatalogRevisions({ data: { storyId: story.id } })
       .then(setRevisions)
       .catch((cause) => {
@@ -124,6 +148,66 @@ export function CatalogCms() {
     setContent(EMPTY_CONTENT);
     setRevisions([]);
     setPreview(false);
+    setPreviewUrls({});
+  }
+
+  async function uploadMediaFile(
+    field: string,
+    file: File,
+    onUploaded: (reference: string) => void,
+  ) {
+    setUploadingField(field);
+    try {
+      const upload = await createCatalogMediaUpload({
+        data: { originalName: file.name, contentType: file.type, byteSize: file.size },
+      });
+      const response = await fetch(upload.signedUrl, {
+        method: "PUT",
+        headers: {
+          "content-type": upload.contentType,
+          "x-upsert": "false",
+        },
+        body: file,
+      });
+      if (!response.ok) throw new Error(`Storage upload failed (${response.status}).`);
+      await completeCatalogMediaUpload({ data: upload.assetId });
+      const reference = `catalog-media://${upload.assetId}`;
+      onUploaded(reference);
+      setPreviewUrls({});
+      setPreview(false);
+      toast.success("Media uploaded and verified in private staging.");
+    } catch (cause) {
+      console.error("[catalog-cms] Could not upload catalog media", cause);
+      toast.error(cause instanceof Error ? cause.message : "The media could not be uploaded.");
+    } finally {
+      setUploadingField(null);
+    }
+  }
+
+  async function togglePreview() {
+    if (preview) {
+      setPreview(false);
+      return;
+    }
+    try {
+      const assetIds = catalogMediaReferences(content);
+      const urls = await getCatalogMediaPreviewUrls({ data: { assetIds } });
+      setPreviewUrls(urls);
+      setPreview(true);
+    } catch (cause) {
+      console.error("[catalog-cms] Could not create private media previews", cause);
+      toast.error(cause instanceof Error ? cause.message : "Draft media preview could not be loaded.");
+    }
+  }
+
+  function handleMediaFile(
+    field: string,
+    event: ChangeEvent<HTMLInputElement>,
+    onUploaded: (reference: string) => void,
+  ) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = "";
+    if (file) void uploadMediaFile(field, file, onUploaded);
   }
 
   async function saveDraft() {
@@ -133,6 +217,7 @@ export function CatalogCms() {
         data: { storyId: selectedId ?? undefined, content },
       });
       await load(result.id);
+      setPreviewUrls({});
       toast.success("Draft saved.");
     } catch (cause) {
       console.error("[catalog-cms] Could not save draft", cause);
@@ -152,6 +237,7 @@ export function CatalogCms() {
       const saved = await saveCatalogDraft({ data: { storyId: selectedId, content } });
       await publishCatalogStory({ data: { storyId: saved.id } });
       await load(saved.id);
+      setPreviewUrls({});
       toast.success("Catalog story published.");
     } catch (cause) {
       console.error("[catalog-cms] Could not publish story", cause);
@@ -261,7 +347,7 @@ export function CatalogCms() {
               </Link>
             )}
             {canWrite ? (
-              <Button type="button" variant="primary" className="min-h-11" onClick={startNewStory}>
+              <Button type="button" variant="primary" className="min-h-11" disabled={uploadingField !== null} onClick={startNewStory}>
                 <Plus className="size-4" aria-hidden="true" />
                 New story
               </Button>
@@ -281,7 +367,7 @@ export function CatalogCms() {
             <aside className="min-w-0 rounded-xl border border-paper/10 bg-ink/60 p-4">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-serif text-xl">Stories</h2>
-                <Button type="button" variant="line" size="sm" onClick={() => void load(selectedId)}>
+                <Button type="button" variant="line" size="sm" disabled={uploadingField !== null} onClick={() => void load(selectedId)}>
                   Refresh
                 </Button>
               </div>
@@ -291,9 +377,10 @@ export function CatalogCms() {
                     <div className="flex items-start gap-2">
                       <button
                         type="button"
+                        disabled={uploadingField !== null}
                         onClick={() => selectStory(story)}
                         aria-current={selectedId === story.id ? "page" : undefined}
-                        className={`min-h-11 min-w-0 flex-1 rounded-lg px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-blue-2 ${
+                        className={`min-h-11 min-w-0 flex-1 rounded-lg px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-blue-2 disabled:opacity-50 ${
                           selectedId === story.id ? "bg-blue/10 text-paper" : "text-mist hover:bg-paper/5 hover:text-paper"
                         }`}
                       >
@@ -306,7 +393,7 @@ export function CatalogCms() {
                         <button
                           type="button"
                           aria-label={`Move ${story.content.title} up`}
-                          disabled={!canWrite || index === 0 || saving}
+                          disabled={!canWrite || index === 0 || saving || uploadingField !== null}
                           onClick={() => void moveStory(story.id, -1)}
                           className="flex size-10 items-center justify-center rounded-md text-mist hover:bg-paper/5 hover:text-paper disabled:opacity-40"
                         >
@@ -315,7 +402,7 @@ export function CatalogCms() {
                         <button
                           type="button"
                           aria-label={`Move ${story.content.title} down`}
-                          disabled={!canWrite || index === stories.length - 1 || saving}
+                          disabled={!canWrite || index === stories.length - 1 || saving || uploadingField !== null}
                           onClick={() => void moveStory(story.id, 1)}
                           className="flex size-10 items-center justify-center rounded-md text-mist hover:bg-paper/5 hover:text-paper disabled:opacity-40"
                         >
@@ -341,31 +428,32 @@ export function CatalogCms() {
                     type="button"
                     variant="line"
                     className="min-h-11"
-                    onClick={() => setPreview((current) => !current)}
+                    disabled={saving || uploadingField !== null}
+                    onClick={() => void togglePreview()}
                   >
                     <Eye className="size-4" aria-hidden="true" />
                     {preview ? "Edit draft" : "Preview"}
                   </Button>
                   {canWrite ? (
-                    <Button type="button" variant="line" className="min-h-11" disabled={saving} onClick={() => void saveDraft()}>
+                    <Button type="button" variant="line" className="min-h-11" disabled={saving || uploadingField !== null} onClick={() => void saveDraft()}>
                       <Save className="size-4" aria-hidden="true" />
                       Save draft
                     </Button>
                   ) : null}
                   {canWrite && selectedStory?.status === "archived" ? (
-                    <Button type="button" variant="primary" className="min-h-11" disabled={saving} onClick={() => void restoreStory()}>
+                    <Button type="button" variant="primary" className="min-h-11" disabled={saving || uploadingField !== null} onClick={() => void restoreStory()}>
                       <RotateCcw className="size-4" aria-hidden="true" />
                       Restore
                     </Button>
                   ) : null}
                   {canPublish && selectedStory?.status !== "archived" ? (
-                    <Button type="button" variant="primary" className="min-h-11" disabled={saving} onClick={() => void publishDraft()}>
+                    <Button type="button" variant="primary" className="min-h-11" disabled={saving || uploadingField !== null} onClick={() => void publishDraft()}>
                       <Send className="size-4" aria-hidden="true" />
                       Publish
                     </Button>
                   ) : null}
                   {canWrite && selectedStory && selectedStory.status !== "archived" ? (
-                    <Button type="button" variant="line" className="min-h-11" disabled={saving} onClick={() => void archiveStory()}>
+                    <Button type="button" variant="line" className="min-h-11" disabled={saving || uploadingField !== null} onClick={() => void archiveStory()}>
                       <Trash2 className="size-4" aria-hidden="true" />
                       Archive
                     </Button>
@@ -374,7 +462,7 @@ export function CatalogCms() {
               </div>
 
               {preview ? (
-                <CatalogDraftPreview content={content} />
+                <CatalogDraftPreview content={previewContent} />
               ) : (
                 <div className="grid gap-4 md:grid-cols-2">
                   <Field disabled={!canWrite} label="Story title" value={content.title} onChange={(value) => updateContent("title", value)} />
@@ -394,11 +482,21 @@ export function CatalogCms() {
                   <Field disabled={!canWrite} label="Event / context" value={content.event} onChange={(value) => updateContent("event", value)} />
                   <Field disabled={!canWrite} label="Short description" value={content.logline} onChange={(value) => updateContent("logline", value)} />
                   <Field disabled={!canWrite} label="Story heading" value={content.storyTitle} onChange={(value) => updateContent("storyTitle", value)} />
-                  <Field disabled={!canWrite} label="Cover image URL (HTTPS)" value={content.image} onChange={(value) => updateContent("image", value)} />
+                  <CatalogMediaField
+                    label="Cover image"
+                    value={content.image}
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={!canWrite || saving || uploadingField !== null}
+                    busy={uploadingField === "cover"}
+                    onChange={(value) => updateContent("image", value)}
+                    onUpload={(event) =>
+                      handleMediaFile("cover", event, (reference) => updateContent("image", reference))
+                    }
+                  />
                   <label className="grid gap-1.5 text-sm text-mist md:col-span-2">
                     Story paragraphs (separate with a blank line)
                     <textarea
-                      disabled={!canWrite}
+                      disabled={!canWrite || uploadingField !== null}
                       rows={5}
                       value={content.storyBody.join("\n\n")}
                       onChange={(event) => updateContent("storyBody", event.target.value.split(/\n\s*\n/).map((text) => text.trim()).filter(Boolean))}
@@ -408,22 +506,39 @@ export function CatalogCms() {
                   <label className="grid gap-1.5 text-sm text-mist md:col-span-2">
                     Tags (comma-separated)
                     <input
-                      disabled={!canWrite}
+                      disabled={!canWrite || uploadingField !== null}
                       value={content.tags.join(", ")}
                       onChange={(event) => updateContent("tags", event.target.value.split(",").map((tag) => tag.trim()).filter(Boolean))}
                       className="min-h-11 rounded-lg border border-paper/15 bg-void px-3 text-sm text-paper focus-visible:outline-2 focus-visible:outline-blue-2"
                     />
                   </label>
-                  <label className="grid gap-1.5 text-sm text-mist md:col-span-2">
-                    Gallery image URLs (one HTTPS URL per line)
+                  <div className="grid gap-1.5 text-sm text-mist md:col-span-2">
+                    <span>Gallery image URLs or private uploads (one item per line)</span>
                     <textarea
-                      disabled={!canWrite}
+                      disabled={!canWrite || uploadingField !== null}
                       rows={5}
                       value={content.stills.join("\n")}
+                      aria-label="Gallery image URLs or private uploads"
                       onChange={(event) => updateContent("stills", event.target.value.split("\n").map((url) => url.trim()).filter(Boolean))}
                       className="w-full rounded-lg border border-paper/15 bg-void px-3 py-2 font-mono text-xs text-paper focus-visible:outline-2 focus-visible:outline-blue-2"
                     />
-                  </label>
+                    <span className="text-xs text-mist">
+                      Private uploads remain in staging until this story is published.
+                    </span>
+                    <MediaUploadButton
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={!canWrite || saving || uploadingField !== null}
+                      busy={uploadingField === "gallery"}
+                      onUpload={(event) =>
+                        handleMediaFile("gallery", event, (reference) =>
+                          setContent((current) => ({
+                            ...current,
+                            stills: [...current.stills, reference],
+                          })),
+                        )
+                      }
+                    />
+                  </div>
                   <div className="grid gap-3 md:col-span-2">
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-sm font-medium text-paper">Films and demonstrations</h3>
@@ -431,7 +546,7 @@ export function CatalogCms() {
                         type="button"
                         variant="line"
                         size="sm"
-                        disabled={!canWrite}
+                        disabled={!canWrite || uploadingField !== null}
                         onClick={() => updateContent("videos", [...content.videos, { kind: "film", title: "", src: "", poster: "" }])}
                       >
                         <Plus className="size-4" aria-hidden="true" />
@@ -444,7 +559,7 @@ export function CatalogCms() {
                         <label className="grid gap-1.5 text-sm text-mist">
                           Type
                           <select
-                            disabled={!canWrite}
+                            disabled={!canWrite || uploadingField !== null}
                             value={video.kind}
                             onChange={(event) => updateVideo(index, { kind: event.target.value as typeof video.kind })}
                             className="min-h-11 rounded-lg border border-paper/15 bg-void px-3 text-paper"
@@ -454,13 +569,37 @@ export function CatalogCms() {
                           </select>
                         </label>
                         <Field disabled={!canWrite} label="Video title" value={video.title} onChange={(value) => updateVideo(index, { title: value })} />
-                        <Field disabled={!canWrite} label="Video source URL (HTTPS)" value={video.src} onChange={(value) => updateVideo(index, { src: value })} />
-                        <Field disabled={!canWrite} label="Poster image URL (HTTPS)" value={video.poster} onChange={(value) => updateVideo(index, { poster: value })} />
+                        <CatalogMediaField
+                          label="Video source"
+                          value={video.src}
+                          accept="video/mp4,video/webm"
+                          disabled={!canWrite || saving || uploadingField !== null}
+                          busy={uploadingField === `video-${index}-src`}
+                          onChange={(value) => updateVideo(index, { src: value })}
+                          onUpload={(event) =>
+                            handleMediaFile(`video-${index}-src`, event, (reference) =>
+                              updateVideo(index, { src: reference }),
+                            )
+                          }
+                        />
+                        <CatalogMediaField
+                          label="Poster image"
+                          value={video.poster}
+                          accept="image/jpeg,image/png,image/webp"
+                          disabled={!canWrite || saving || uploadingField !== null}
+                          busy={uploadingField === `video-${index}-poster`}
+                          onChange={(value) => updateVideo(index, { poster: value })}
+                          onUpload={(event) =>
+                            handleMediaFile(`video-${index}-poster`, event, (reference) =>
+                              updateVideo(index, { poster: reference }),
+                            )
+                          }
+                        />
                         <Button
                           type="button"
                           variant="line"
                           className="min-h-11 md:col-span-2 md:justify-self-start"
-                          disabled={!canWrite}
+                          disabled={!canWrite || uploadingField !== null}
                           onClick={() => updateContent("videos", content.videos.filter((_, videoIndex) => videoIndex !== index))}
                         >
                           <Trash2 className="size-4" aria-hidden="true" />
@@ -497,6 +636,81 @@ export function CatalogCms() {
         ) : null}
       </main>
     </div>
+  );
+}
+
+function CatalogMediaField({
+  label,
+  value,
+  accept,
+  disabled,
+  busy,
+  onChange,
+  onUpload,
+}: {
+  label: string;
+  value: string;
+  accept: string;
+  disabled: boolean;
+  busy: boolean;
+  onChange: (value: string) => void;
+  onUpload: (event: ChangeEvent<HTMLInputElement>) => void;
+}) {
+  const stagedAsset = isCatalogMediaReference(value);
+  return (
+    <div className="grid min-w-0 gap-2 text-sm text-mist">
+      <label className="grid min-w-0 gap-1.5">
+        {label}
+        <input
+          disabled={disabled}
+          value={stagedAsset ? "" : value}
+          placeholder={stagedAsset ? "Private upload attached" : "Paste an HTTPS URL or upload a file"}
+          onChange={(event) => onChange(event.target.value)}
+          className="min-h-11 min-w-0 rounded-lg border border-paper/15 bg-void px-3 text-sm text-paper focus-visible:outline-2 focus-visible:outline-blue-2"
+        />
+      </label>
+      <div className="flex flex-wrap items-center gap-2">
+        <MediaUploadButton
+          accept={accept}
+          disabled={disabled}
+          busy={busy}
+          onUpload={onUpload}
+        />
+        {stagedAsset ? (
+          <span className="text-xs text-blue-2">Private upload attached to this draft.</span>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function MediaUploadButton({
+  accept,
+  disabled,
+  busy,
+  onUpload,
+}: {
+  accept: string;
+  disabled: boolean;
+  busy: boolean;
+  onUpload: (event: ChangeEvent<HTMLInputElement>) => void;
+}) {
+  return (
+    <label
+      className={`inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-paper/15 px-3 text-xs text-paper focus-within:outline-2 focus-within:outline-blue-2 ${
+        disabled ? "cursor-not-allowed opacity-50" : "hover:bg-paper/5"
+      }`}
+    >
+      <Upload className="size-3.5" aria-hidden="true" />
+      {busy ? "Uploading and verifying…" : "Upload file"}
+      <input
+        type="file"
+        accept={accept}
+        disabled={disabled || busy}
+        onChange={onUpload}
+        className="sr-only"
+      />
+    </label>
   );
 }
 
@@ -559,7 +773,10 @@ function CatalogDraftPreview({ content }: { content: CatalogStoryContent }) {
         {content.videos.map((video) => (
           <figure key={video.title} className="max-w-xl">
             <video controls playsInline preload="none" poster={video.poster || undefined} aria-label={video.title} className="aspect-video w-full bg-black object-contain">
-              <source src={video.src} type="video/webm" />
+              <source
+                src={video.src}
+                type={video.src.toLowerCase().split(/[?#]/)[0]?.endsWith(".mp4") ? "video/mp4" : "video/webm"}
+              />
             </video>
             <figcaption className="mt-2 text-sm text-mist">{video.title}</figcaption>
           </figure>
