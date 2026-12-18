@@ -1,9 +1,11 @@
 import { useMemo, type ReactNode } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { SiteNav } from "@/components/site/nav";
-import { SERVICES, WORK, type ServiceKey } from "@/data/catalog";
+import { SERVICES, type ServiceKey } from "@/data/catalog";
+import { getPublishedCatalog } from "@/lib/server/catalog";
 
 export const Route = createFileRoute("/work")({
+  loader: () => getPublishedCatalog(),
   validateSearch: (search: Record<string, unknown>): { service?: ServiceKey; media?: "film" } => {
     const service = SERVICES.find(({ key }) => key === search.service)?.key;
     const media = search.media === "film" ? "film" : undefined;
@@ -16,22 +18,23 @@ export const Route = createFileRoute("/work")({
 });
 
 function WorkPage() {
+  const WORK = Route.useLoaderData();
   const { service: activeService, media: activeMedia } = Route.useSearch();
   const navigate = useNavigate();
   const serviceFilters = useMemo(
     () => SERVICES.filter((service) => WORK.some((story) => story.service === service.key)),
-    [],
+    [WORK],
   );
   const filmItems = useMemo(
     () =>
       WORK.flatMap((story) =>
         story.videos.filter((video) => video.kind === "film").map((video) => ({ story, video })),
       ),
-    [],
+    [WORK],
   );
   const visibleStories = useMemo(
     () => (activeService ? WORK.filter((story) => story.service === activeService) : WORK),
-    [activeService],
+    [activeService, WORK],
   );
   const imageCount = WORK.reduce((count, story) => count + story.stills.length + 1, 0);
   const demoCount = WORK.reduce(

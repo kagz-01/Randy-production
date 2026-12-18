@@ -22,6 +22,13 @@ export async function seedPreviewFixtures(sql: Sql): Promise<void> {
       ('preview-client', 'Preview Client', 'client', 'preview-client', 'Client', '')
     on conflict (user_id) do nothing
   `;
+  if (getPreviewRole() === "staff") {
+    await sql`
+      insert into admin_role_assignments (user_id, role)
+      values ('dev-user', 'production_manager')
+      on conflict (user_id, role) do nothing
+    `;
+  }
   await sql`
     insert into jobs (
       id, owner_user_id, title, client_name, service, event_type, guests, tier, status,

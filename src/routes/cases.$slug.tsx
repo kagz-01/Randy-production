@@ -2,15 +2,18 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link, notFound } from "@tanstack/react-router";
 import { SiteNav } from "@/components/site/nav";
 import { NotFoundPage } from "@/lib/not-found-page";
-import { SERVICES, WORK } from "@/data/catalog";
+import { SERVICES } from "@/data/catalog";
+import { getPublishedCatalog } from "@/lib/server/catalog";
+import type { CatalogStory } from "@/lib/catalog-content";
 
 type CaseData = {
-  work: (typeof WORK)[number];
+  work: CatalogStory;
 };
 
 export const Route = createFileRoute("/cases/$slug")({
   loader: async ({ params }): Promise<CaseData> => {
-    const work = WORK.find((story) => story.id === params.slug);
+    const stories = await getPublishedCatalog();
+    const work = stories.find((story) => story.id === params.slug);
     if (!work) throw notFound();
     return { work };
   },

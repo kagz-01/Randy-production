@@ -29,11 +29,17 @@ import {
 } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { AccessManagementPanel } from "@/components/admin/access-management-panel";
 import { KnowledgeBaseTab } from "@/components/admin/knowledge-base-tab";
 import { StudioEventsPanel } from "@/components/admin/studio-events-panel";
 import { Input } from "@/components/ui/input";
 import { summarizeCloseoutBrief } from "@/lib/closeout-brief";
 import { summarizeJobReadiness, type JobReadinessRow } from "@/lib/operations-readiness";
+import {
+  ACTIVE_MODULE_ADMIN_ROLE_IDS,
+  MODULE_ADMIN_ROLE_DEFINITIONS,
+  type ModuleAdminRole,
+} from "@/lib/admin-access";
 import {
   createTeamInvite,
   getMe,
@@ -69,6 +75,7 @@ type TeamInvite = {
   id: string;
   name: string;
   role: string;
+  accessRole: ModuleAdminRole;
   team: string;
   status: InviteStatus;
   email: string;
@@ -129,6 +136,7 @@ function mapInvite(invite: TeamInviteRow): TeamInvite {
     id: invite.id,
     name: invite.name,
     role: invite.role,
+    accessRole: invite.access_role,
     team: invite.team,
     status,
     email: invite.email,
@@ -193,6 +201,7 @@ function AdminDashboard() {
   const [form, setForm] = useState({
     name: "",
     role: "Production associate",
+    accessRole: "production_manager" as ModuleAdminRole,
     team: "Operations",
     email: "",
   });
@@ -308,6 +317,7 @@ function AdminDashboard() {
         data: {
           name,
           role: form.role.trim() || "Production associate",
+          accessRole: form.accessRole,
           team: form.team.trim() || "Operations",
           email,
         },
@@ -316,7 +326,13 @@ function AdminDashboard() {
         mapInvite(created),
         ...current.filter((invite) => invite.id !== created.id),
       ]);
-      setForm({ name: "", role: "Production associate", team: "Operations", email: "" });
+      setForm({
+        name: "",
+        role: "Production associate",
+        accessRole: "production_manager",
+        team: "Operations",
+        email: "",
+      });
       const link = new URL(created.invitePath, window.location.origin).toString();
       setInviteLink(link);
       try {
@@ -1288,16 +1304,30 @@ function PeopleTab({
   crew: CrewRow[];
   invites: TeamInvite[];
   inviteLink: string | null;
-  form: { name: string; role: string; team: string; email: string };
+  form: {
+    name: string;
+    role: string;
+    accessRole: ModuleAdminRole;
+    team: string;
+    email: string;
+  };
   savingInvite: boolean;
   updatingInviteId: string | null;
-  onFormChange: (form: { name: string; role: string; team: string; email: string }) => void;
+  onFormChange: (form: {
+    name: string;
+    role: string;
+    accessRole: ModuleAdminRole;
+    team: string;
+    email: string;
+  }) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onStatusChange: (id: string, status: InviteStatus) => void;
   onRevoke: (id: string) => void;
 }) {
   return (
     <div className="space-y-6">
+      <AccessManagementPanel />
+
       <section className="grid gap-4 xl:grid-cols-[0.8fr_1.2fr]">
         <div id="new-invite" className="rounded-xl border border-paper/10 bg-ink/75 p-5 md:p-6">
           <SectionHeading eyebrow="Team access" title="Invite a teammate" />
@@ -1331,13 +1361,32 @@ function PeopleTab({
             </label>
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block space-y-1.5">
-                <span className="text-xs font-medium text-paper">Role</span>
+                <span className="text-xs font-medium text-paper">Position / job title</span>
                 <Input
                   className="min-h-11"
                   value={form.role}
                   onChange={(event) => onFormChange({ ...form, role: event.target.value })}
                   placeholder="Role"
                 />
+              </label>
+              <label className="block space-y-1.5">
+                <span className="text-xs font-medium text-paper">System access</span>
+                <select
+                  className="min-h-11 w-full rounded-md border border-paper/15 bg-void px-3 text-sm text-paper focus-visible:outline-2 focus-visible:outline-blue-2"
+                  value={form.accessRole}
+                  onChange={(event) =>
+                    onFormChange({ ...form, accessRole: event.target.value as ModuleAdminRole })
+                  }
+                >
+                  {ACTIVE_MODULE_ADMIN_ROLE_IDS.map((role) => (
+                    <option key={role} value={role}>
+                      {MODULE_ADMIN_ROLE_DEFINITIONS[role].label}
+                    </option>
+                  ))}
+                </select>
+                <span className="block text-xs leading-relaxed text-mist">
+                  Admin access must be granted separately by an Owner after the invite is accepted.
+                </span>
               </label>
               <label className="block space-y-1.5">
                 <span className="text-xs font-medium text-paper">Team</span>
@@ -1402,7 +1451,8 @@ function PeopleTab({
                       <p className="font-medium text-paper">{invite.name}</p>
                       <p className="mt-1 break-all text-xs text-mist">{invite.email}</p>
                       <p className="mt-1 text-xs text-mist">
-                        {invite.role} · {invite.team} · added {formatEventDate(invite.date)}
+                        {invite.role} · {invite.team} · {MODULE_ADMIN_ROLE_DEFINITIONS[invite.accessRole].label}
+                        {" · "}added {formatEventDate(invite.date)}
                       </p>
                       {invite.acceptedAt ? (
                         <p className="mt-1 text-[11px] text-emerald-200">

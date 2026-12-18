@@ -1,11 +1,18 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createServerFn } from "@tanstack/react-start";
 import { authMiddleware, optionalAuthMiddleware } from "@/lib/auth/middleware";
-import { DEV_USER_ID } from "@/lib/auth/verify.server";
 import { getSql } from "@/lib/db";
-import { getPreviewRole } from "@/lib/preview-fixtures.server";
-import { isPreviewFixturesEnabled } from "@/lib/env.server";
 import { priceQuote, type QuoteInput } from "@/lib/pricing";
+import {
+  buildAdminAccess,
+  hasAdminPermission,
+  ACTIVE_MODULE_ADMIN_ROLE_IDS,
+  MODULE_ADMIN_ROLE_IDS,
+  type AdminAccess,
+  type AdminPermission,
+  type AdminRole,
+  type ModuleAdminRole,
+} from "@/lib/admin-access";
 import {
   studioEventDateTimeToIso,
   studioEventInputSchema,
@@ -14,6 +21,7 @@ import {
 } from "@/lib/studio-events";
 import { confirmInvoicePayment, getPaymentProviderStatus } from "@/lib/payments/provider";
 import type { ServiceKey, VenueType } from "@/data/catalog";
+import { z } from "zod";
 
 export type JobRow = {
   id: string;
@@ -226,6 +234,7 @@ export type TeamInviteRow = {
   email: string;
   name: string;
   role: string;
+  access_role: ModuleAdminRole;
   team: string;
   status: string;
   invited_by: string | null;
@@ -234,6 +243,15 @@ export type TeamInviteRow = {
   expires_at: string | Date | null;
   accepted_at: string | Date | null;
   revoked_at: string | Date | null;
+};
+
+export type AdminAccessAssignmentRow = {
+  user_id: string;
+  display_name: string;
+  email: string;
+  profile_role: "staff" | "admin";
+  roles: ModuleAdminRole[];
+  is_owner: boolean;
 };
 
 export type StudioMessageRow = {
@@ -275,16 +293,44 @@ const ALLOWED_STUDIO_ATTACHMENT_TYPES = new Set([
 const ALLOWED_STUDIO_REACTIONS = new Set(["🔥", "👏", "❤️", "😂", "👀"]);
 const MAX_PROFILE_AVATAR_BYTES = 1_500_000;
 const PROFILE_AVATAR_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const moduleRoleInputSchema = z.object({
+  userId: z.string().trim().min(1).max(128),
+  role: z.enum(ACTIVE_MODULE_ADMIN_ROLE_IDS),
+});
+const revokeModuleRoleInputSchema = z.object({
+  userId: z.string().trim().min(1).max(128),
+  role: z.enum(MODULE_ADMIN_ROLE_IDS),
+});
+const userIdInputSchema = z.object({ userId: z.string().trim().min(1).max(128) });
+const teamInviteInputSchema = z.object({
+  name: z.string().trim().min(1).max(120),
+  role: z.string().trim().min(1).max(120),
+  accessRole: z.enum(ACTIVE_MODULE_ADMIN_ROLE_IDS),
+  team: z.string().trim().min(1).max(120),
+  email: z.string().trim().email().max(320),
+});
+
+async function isPreviewFixtureMode() {
+  const { isPreviewFixturesEnabled } = await import("@/lib/env.server");
+  return isPreviewFixturesEnabled();
+}
 
 async function ensureProfile(userId: string, displayName?: string | null) {
   const sql = await getSql();
+  const { DEV_USER_ID } = await import("@/lib/auth/verify.server");
   const isLocalPreviewUser =
     userId === DEV_USER_ID &&
     process.env.NODE_ENV === "development" &&
     process.env.VITE_AUTH_ENABLED === "false" &&
     !process.env.DATABASE_URL?.trim() &&
     !process.env.DATABASE_MIGRATION_URL?.trim();
-  const localPreviewRole = isPreviewFixturesEnabled() ? getPreviewRole() : "admin";
+  let localPreviewRole = "admin";
+  if (isLocalPreviewUser) {
+    if (await isPreviewFixtureMode()) {
+      const { getPreviewRole } = await import("@/lib/preview-fixtures.server");
+      localPreviewRole = getPreviewRole();
+    }
+  }
   const identities = await sql<{ name: string | null; email: string; emailVerified: boolean }>`
     select name, email, "emailVerified" from "user" where id = ${userId}
   `;
@@ -304,10 +350,22 @@ async function ensureProfile(userId: string, displayName?: string | null) {
       set role = ${localPreviewRole}, display_name = coalesce(display_name, 'Dev User')
       where user_id = ${userId}
     `;
+    if (localPreviewRole === "admin") {
+      await sql`
+        insert into admin_role_assignments (user_id, role)
+        values (${userId}, 'owner')
+        on conflict (user_id, role) do nothing
+      `;
+    }
   } else {
     const adminEmail = process.env.STUDIO_ADMIN_EMAIL?.trim().toLowerCase();
     if (adminEmail && identity?.emailVerified && identity.email.toLowerCase() === adminEmail) {
       await sql`update profiles set role = 'admin' where user_id = ${userId}`;
+      await sql`
+        insert into admin_role_assignments (user_id, role)
+        values (${userId}, 'owner')
+        on conflict (user_id, role) do nothing
+      `;
     }
   }
   const rows =
@@ -428,8 +486,9 @@ export const getJobPublic = createServerFn({ method: "POST" })
     const isOwner = Boolean(context.userId && job.owner_user_id === context.userId);
     let isStaff = false;
     if (context.userId && !isOwner) {
-      const profile = await ensureProfile(context.userId);
-      isStaff = ["staff", "admin"].includes(profile.role);
+      const access = await getUserAdminAccess(context.userId);
+      isStaff =
+        access.roles.includes("admin") || hasAdminPermission(access, "production.manage");
     }
     if (!job.is_showcase && !isOwner && !isStaff) return null;
     const isPublicViewer = !isOwner && !isStaff;
@@ -733,7 +792,7 @@ export const payMilestoneInvoice = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: { invoiceId: string }) => input)
   .handler(async ({ context, data }) => {
-    if (isPreviewFixturesEnabled()) {
+    if (await isPreviewFixtureMode()) {
       throw new Error("Online payments are disabled in the fixture preview.");
     }
     if (!data || typeof data.invoiceId !== "string" || !data.invoiceId.trim()) {
@@ -1376,10 +1435,173 @@ export const getMe = createServerFn({ method: "GET" })
     return ensureProfile(context.userId);
   });
 
+export const getMyAdminAccess = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => getUserAdminAccess(context.userId));
+
+export const listAdminRoleAssignments = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    await requireAdminPermission(context.userId, "team.roles.assign");
+    const sql = await getSql();
+    return sql<AdminAccessAssignmentRow>`
+      select p.user_id,
+        coalesce(p.display_name, u.name, '') as display_name,
+        u.email,
+        p.role as profile_role,
+        coalesce(array_agg(a.role) filter (where a.role is not null), '{}') as roles,
+        exists (
+          select 1 from admin_role_assignments owner_role
+          where owner_role.user_id = p.user_id and owner_role.role = 'owner'
+        ) as is_owner
+      from profiles p
+      join "user" u on u.id = p.user_id
+      left join admin_role_assignments a on a.user_id = p.user_id
+        and a.role <> 'owner'
+      where p.role in ('staff', 'admin')
+      group by p.user_id, p.display_name, u.name, u.email, p.role
+      order by lower(coalesce(p.display_name, u.name, u.email))
+    `;
+  });
+
+export const assignAdminModuleRole = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => moduleRoleInputSchema.parse(input))
+  .handler(async ({ context, data }) => {
+    await requireAdminPermission(context.userId, "team.roles.assign");
+    const sql = await getSql();
+    const target = await sql<{ role: string }>`
+      select role from profiles where user_id = ${data.userId}
+    `;
+    if (!target[0] || !["staff", "admin"].includes(target[0].role)) {
+      throw new Error("Only an existing team member can receive a module role.");
+    }
+
+    const result = await sql<{ assigned: boolean; created: boolean }>`
+      with inserted as (
+        insert into admin_role_assignments (user_id, role, granted_by)
+        values (${data.userId}, ${data.role}, ${context.userId})
+        on conflict (user_id, role) do nothing
+        returning user_id
+      ), logged as (
+        insert into admin_audit_log (actor_user_id, target_user_id, action, details)
+        select ${context.userId}, inserted.user_id, 'admin.role.granted',
+          jsonb_build_object('role', ${data.role}::text)
+        from inserted
+        returning id
+      )
+      select exists (
+        select 1 from inserted
+      ) or exists (
+        select 1 from admin_role_assignments
+        where user_id = ${data.userId} and role = ${data.role}
+      ) as assigned,
+      exists (select 1 from inserted) as created
+    `;
+    if (!result[0]?.assigned) throw new Error("The module role could not be assigned.");
+    return { role: data.role, created: result[0].created };
+  });
+
+export const revokeAdminModuleRole = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => revokeModuleRoleInputSchema.parse(input))
+  .handler(async ({ context, data }) => {
+    await requireAdminPermission(context.userId, "team.roles.assign");
+    const sql = await getSql();
+    const result = await sql<{ revoked: boolean }>`
+      with removed as (
+        delete from admin_role_assignments
+        where user_id = ${data.userId} and role = ${data.role}
+        returning user_id
+      ), logged as (
+        insert into admin_audit_log (actor_user_id, target_user_id, action, details)
+        select ${context.userId}, removed.user_id, 'admin.role.revoked',
+          jsonb_build_object('role', ${data.role}::text)
+        from removed
+        returning id
+      )
+      select exists (select 1 from removed) as revoked
+    `;
+    if (!result[0]?.revoked) throw new Error("The module role is not assigned.");
+    return { ok: true as const };
+  });
+
+export const grantAdminAccess = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => userIdInputSchema.parse(input))
+  .handler(async ({ context, data }) => {
+    await requireAdminPermission(context.userId, "team.admin.assign");
+    const sql = await getSql();
+    const result = await sql<{ is_admin: boolean }>`
+      with promoted as (
+        update profiles
+        set role = 'admin'
+        where user_id = ${data.userId} and role = 'staff'
+        returning user_id
+      ), logged as (
+        insert into admin_audit_log (actor_user_id, target_user_id, action, details)
+        select ${context.userId}, promoted.user_id, 'admin.access.granted',
+          '{}'::jsonb
+        from promoted
+        returning id
+      )
+      select exists (
+        select 1 from promoted
+      ) or exists (
+        select 1 from profiles where user_id = ${data.userId} and role = 'admin'
+      ) as is_admin
+    `;
+    if (!result[0]?.is_admin) {
+      throw new Error("Admin access can only be granted to an existing staff member.");
+    }
+    return { ok: true as const };
+  });
+
+export const revokeAdminAccess = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => userIdInputSchema.parse(input))
+  .handler(async ({ context, data }) => {
+    await requireAdminPermission(context.userId, "team.admin.assign");
+    const sql = await getSql();
+    const result = await sql<{ revoked: boolean }>`
+      with demoted as (
+        update profiles
+        set role = 'staff'
+        where user_id = ${data.userId}
+          and role = 'admin'
+          and not exists (
+            select 1 from admin_role_assignments
+            where user_id = ${data.userId} and role = 'owner'
+          )
+        returning user_id
+      ), logged as (
+        insert into admin_audit_log (actor_user_id, target_user_id, action, details)
+        select ${context.userId}, demoted.user_id, 'admin.access.revoked',
+          '{}'::jsonb
+        from demoted
+        returning id
+      )
+      select exists (select 1 from demoted) as revoked
+    `;
+    if (!result[0]?.revoked) {
+      const owner = await sql<{ is_owner: boolean }>`
+        select exists (
+          select 1 from admin_role_assignments
+          where user_id = ${data.userId} and role = 'owner'
+        ) as is_owner
+      `;
+      if (owner[0]?.is_owner) {
+        throw new Error("Owner access cannot be revoked. Transfer ownership first.");
+      }
+      throw new Error("The user does not have revocable Admin access.");
+    }
+    return { ok: true as const };
+  });
+
 export const getPaymentAvailability = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async () => {
-    if (isPreviewFixturesEnabled()) {
+    if (await isPreviewFixtureMode()) {
       return {
         available: false,
         message: "Online payments are disabled in the fixture preview. No real charge will be made.",
@@ -1541,7 +1763,7 @@ export const listTeamInvites = createServerFn({ method: "GET" })
     await requireAdmin(context.userId);
     const sql = await getSql();
     return sql<TeamInviteRow>`
-      select id, email, name, role, team, status, invited_by, created_at, updated_at,
+      select id, email, name, role, access_role, team, status, invited_by, created_at, updated_at,
         expires_at, accepted_at, revoked_at
       from team_invites order by created_at desc
     `;
@@ -1549,32 +1771,32 @@ export const listTeamInvites = createServerFn({ method: "GET" })
 
 export const createTeamInvite = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: { name: string; role: string; team: string; email: string }) => input)
+  .validator((input: unknown) => teamInviteInputSchema.parse(input))
   .handler(async ({ context, data }) => {
     await requireAdmin(context.userId);
-    const name = data.name?.trim();
-    const team = data.team?.trim();
-    const role = data.role?.trim();
-    const email = data.email?.trim().toLowerCase();
-    if (!name || !team || !role || !email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
-      throw new Error("Name, role, team, and email are required");
-    }
+    const name = data.name;
+    const team = data.team;
+    const role = data.role;
+    const accessRole = data.accessRole;
+    const email = data.email.toLowerCase();
     const sql = await getSql();
     const id = `inv_${crypto.randomUUID().slice(0, 8)}`;
     const token = randomBytes(32).toString("base64url");
     const tokenHash = createHash("sha256").update(token).digest("hex");
     const rows = await sql<TeamInviteRow>`
       insert into team_invites (
-        id, email, name, role, team, status, invited_by, token_hash, expires_at, accepted_at, revoked_at, updated_at
+        id, email, name, role, access_role, team, status, invited_by, token_hash, expires_at,
+        accepted_at, revoked_at, updated_at
       )
       values (
-        ${id}, ${email}, ${name}, ${role}, ${team}, ${"Invite sent"}, ${context.userId},
+        ${id}, ${email}, ${name}, ${role}, ${accessRole}, ${team}, ${"Invite sent"}, ${context.userId},
         ${tokenHash}, now() + interval '7 days', null, null, now()
       )
       on conflict (email) do update set
         id = excluded.id,
         name = excluded.name,
         role = excluded.role,
+        access_role = excluded.access_role,
         team = excluded.team,
         status = excluded.status,
         invited_by = excluded.invited_by,
@@ -1583,7 +1805,7 @@ export const createTeamInvite = createServerFn({ method: "POST" })
         accepted_at = null,
         revoked_at = null,
         updated_at = now()
-      returning id, email, name, role, team, status, invited_by, created_at, updated_at,
+      returning id, email, name, role, access_role, team, status, invited_by, created_at, updated_at,
         expires_at, accepted_at, revoked_at
     `;
     return { ...rows[0], invitePath: `/studio?invite=${encodeURIComponent(token)}` };
@@ -1606,7 +1828,7 @@ export const updateTeamInviteStatus = createServerFn({ method: "POST" })
       update team_invites
       set status = ${status}, updated_at = now()
       where id = ${data.id} and accepted_at is null and revoked_at is null and expires_at > now()
-      returning id, email, name, role, team, status, invited_by, created_at, updated_at,
+      returning id, email, name, role, access_role, team, status, invited_by, created_at, updated_at,
         expires_at, accepted_at, revoked_at
     `;
     if (!rows[0]) throw new Error("Invite not found");
@@ -1623,7 +1845,7 @@ export const revokeTeamInvite = createServerFn({ method: "POST" })
       update team_invites
       set revoked_at = now(), token_hash = null, status = 'Revoked', updated_at = now()
       where id = ${data.id} and accepted_at is null and revoked_at is null
-      returning id, email, name, role, team, status, invited_by, created_at, updated_at,
+      returning id, email, name, role, access_role, team, status, invited_by, created_at, updated_at,
         expires_at, accepted_at, revoked_at
     `;
     if (!rows[0]) throw new Error("Pending invite not found");
@@ -1647,20 +1869,44 @@ export const acceptStudioInvite = createServerFn({ method: "POST" })
     await ensureProfile(context.userId);
     const tokenHash = createHash("sha256").update(token).digest("hex");
     const accepted = await sql<{ id: string }>`
-      update team_invites
-      set accepted_at = now(), status = 'Ready to start', token_hash = null, updated_at = now()
-      where token_hash = ${tokenHash}
-        and lower(email) = lower(${user.email})
-        and accepted_at is null
-        and revoked_at is null
-        and expires_at > now()
-      returning id
+      with accepted as (
+        update team_invites
+        set accepted_at = now(), status = 'Ready to start', token_hash = null, updated_at = now()
+        where token_hash = ${tokenHash}
+          and lower(email) = lower(${user.email})
+          and accepted_at is null
+          and revoked_at is null
+          and expires_at > now()
+        returning id, access_role, invited_by
+      ), staff_profile as (
+        update profiles
+        set role = case when role = 'admin' then 'admin' else 'staff' end
+        where user_id = ${context.userId} and exists (select 1 from accepted)
+        returning user_id
+      ), assigned as (
+        insert into admin_role_assignments (user_id, role, granted_by)
+        select staff_profile.user_id, accepted.access_role, accepted.invited_by
+        from accepted cross join staff_profile
+        on conflict (user_id, role) do nothing
+        returning user_id
+      ), logged as (
+        insert into admin_audit_log (actor_user_id, target_user_id, action, details)
+        select coalesce(accepted.invited_by, ${context.userId}), assigned.user_id, 'admin.role.granted',
+          jsonb_build_object('role', accepted.access_role, 'source', 'team_invite')
+        from accepted join assigned on true
+        returning id
+      )
+      select accepted.id from accepted cross join staff_profile
+      where exists (
+        select 1 from admin_role_assignments existing_role
+        where existing_role.user_id = staff_profile.user_id
+          and existing_role.role = accepted.access_role
+      )
     `;
     if (!accepted[0])
       throw new Error(
         "This invitation is invalid, expired, already used, or belongs to another email.",
       );
-    await sql`update profiles set role = case when role = 'admin' then 'admin' else 'staff' end where user_id = ${context.userId}`;
     return { ok: true as const };
   });
 
@@ -2152,7 +2398,7 @@ export const payDeposit = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((quoteId: string) => quoteId)
   .handler(async ({ context, data: quoteId }) => {
-    if (isPreviewFixturesEnabled()) {
+    if (await isPreviewFixtureMode()) {
       throw new Error("Online payments are disabled in the fixture preview.");
     }
     const sql = await getSql();
@@ -2173,7 +2419,7 @@ export const payBalance = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: { quoteId: string }) => input)
   .handler(async ({ context, data }) => {
-    if (isPreviewFixturesEnabled()) {
+    if (await isPreviewFixtureMode()) {
       throw new Error("Online payments are disabled in the fixture preview.");
     }
     const sql = await getSql();
@@ -2420,12 +2666,41 @@ export const respondToDraft = createServerFn({ method: "POST" })
 
 async function requireStaff(userId: string) {
   const profile = await ensureProfile(userId);
-  if (!["staff", "admin"].includes(profile.role)) {
+  const access = await getUserAdminAccess(userId);
+  if (
+    profile.role !== "admin" &&
+    !(profile.role === "staff" && hasAdminPermission(access, "production.manage"))
+  ) {
     const err = new Error("Forbidden");
     (err as Error & { status?: number }).status = 403;
     throw err;
   }
   return profile;
+}
+
+async function getUserAdminAccess(userId: string): Promise<AdminAccess> {
+  const profile = await ensureProfile(userId);
+  const sql = await getSql();
+  const assignedRoles = await sql<{ role: AdminRole }>`
+    select role from admin_role_assignments where user_id = ${userId}
+  `;
+  return buildAdminAccess(
+    profile.role,
+    assignedRoles.map((assignment) => assignment.role),
+  );
+}
+
+export async function requireAdminPermission(
+  userId: string,
+  permission: AdminPermission,
+): Promise<AdminAccess> {
+  const access = await getUserAdminAccess(userId);
+  if (!hasAdminPermission(access, permission)) {
+    const err = new Error("Forbidden");
+    (err as Error & { status?: number }).status = 403;
+    throw err;
+  }
+  return access;
 }
 
 async function requireAdmin(userId: string) {
@@ -2545,7 +2820,7 @@ export const matchMood = createServerFn({ method: "POST" })
   .validator((input: { notes: string; imageName?: string }) => input)
   .handler(async ({ context, data }) => {
     await ensureProfile(context.userId);
-    const apiKey = isPreviewFixturesEnabled() ? undefined : process.env.XAI_API_KEY;
+    const apiKey = (await isPreviewFixtureMode()) ? undefined : process.env.XAI_API_KEY;
     const fallback = {
       packageId: "pkg_floor_stage",
       summary: "A Floor Stage build: drape, lounge, mix, Pulse on the night.",
@@ -2608,7 +2883,7 @@ export const refineQuote = createServerFn({ method: "POST" })
   .validator((input: QuoteInput & { notes?: string }) => input)
   .handler(async ({ context, data }) => {
     const priced = priceQuote(data);
-    const apiKey = isPreviewFixturesEnabled() ? undefined : process.env.XAI_API_KEY;
+    const apiKey = (await isPreviewFixtureMode()) ? undefined : process.env.XAI_API_KEY;
     if (!apiKey) {
       return {
         ok: true as const,

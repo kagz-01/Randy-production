@@ -16,8 +16,9 @@ import { useEffect, useState } from "react";
 import { SiteNav } from "@/components/site/nav";
 import { Button } from "@/components/ui/button";
 import { RedirectToSignIn } from "@/lib/auth/gates";
+import { hasAdminPermission } from "@/lib/admin-access";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
-import { acceptStudioInvite, getLivePulse, getMe } from "@/lib/server/studio";
+import { acceptStudioInvite, getLivePulse, getMe, getMyAdminAccess } from "@/lib/server/studio";
 
 export const Route = createFileRoute("/studio")({
   validateSearch: (search: Record<string, unknown>): { invite?: string } => (
@@ -49,6 +50,7 @@ function StudioLayout() {
   const pathname = useLocation({ select: (location) => location.pathname });
   const { user, isPending } = useCurrentUserState();
   const [role, setRole] = useState<string | null>(null);
+  const [canAccessStudio, setCanAccessStudio] = useState<boolean | null>(null);
   const [roleError, setRoleError] = useState<string | null>(null);
   const [roleRetry, setRoleRetry] = useState(0);
   const [inviteError, setInviteError] = useState<string | null>(null);
@@ -61,15 +63,20 @@ function StudioLayout() {
   useEffect(() => {
     if (!user) {
       setRole(null);
+      setCanAccessStudio(false);
       setRoleError(null);
       return;
     }
     let active = true;
     setRole(null);
     setRoleError(null);
-    getMe()
-      .then((p) => {
-        if (active) setRole(p.role);
+    Promise.all([getMe(), getMyAdminAccess()])
+      .then(([profile, access]) => {
+        if (!active) return;
+        setRole(profile.role);
+        setCanAccessStudio(
+          profile.role === "admin" || hasAdminPermission(access, "production.manage"),
+        );
       })
       .catch((error) => {
         console.error("[studio] Could not verify workspace role", error);
@@ -81,7 +88,7 @@ function StudioLayout() {
   }, [user, roleRetry]);
 
   useEffect(() => {
-    if (role !== "staff" && role !== "admin") {
+    if (!canAccessStudio) {
       setPulse(null);
       setPulseError(false);
       return;
@@ -104,9 +111,9 @@ function StudioLayout() {
     return () => {
       on = false;
     };
-  }, [role, pulseRetry]);
+  }, [canAccessStudio, pulseRetry]);
 
-  if (isPending || (user && role === null && !roleError)) {
+  if (isPending || (user && (role === null || canAccessStudio === null) && !roleError)) {
     return (
       <div className="min-h-dvh bg-void">
         <SiteNav />
@@ -160,8 +167,17 @@ function StudioLayout() {
                 setInviteError(null);
                 try {
                   await acceptStudioInvite({ data: { token: invite } });
+                  const access = await getMyAdminAccess();
+                  const allowed = hasAdminPermission(access, "production.manage");
                   setRole("staff");
-                  await navigate({ to: "/studio/profile" });
+                  setCanAccessStudio(allowed);
+                  if (allowed) {
+                    await navigate({ to: "/studio/profile" });
+                  } else {
+                    setInviteError(
+                      "Invitation accepted, but this account has no Production Manager access.",
+                    );
+                  }
                 } catch (error) {
                   console.error("[studio] Could not accept staff invitation", error);
                   setInviteError(error instanceof Error ? error.message : "The invitation could not be accepted.");
@@ -173,6 +189,21 @@ function StudioLayout() {
               {accepting ? "Accepting…" : "Accept invitation"}
             </Button>
           </div> : null}
+        </main>
+      </div>
+    );
+  }
+
+  if (!canAccessStudio) {
+    return (
+      <div className="min-h-dvh bg-void">
+        <SiteNav />
+        <main className="mx-auto max-w-xl px-5 pt-32">
+          <p className="text-[11px] uppercase tracking-[0.32em] text-blue-2">Workspace access</p>
+          <h1 className="mt-3 font-serif text-5xl">Studio tools aren’t assigned to your role.</h1>
+          <p className="mt-3 text-mist">
+            Ask an Owner to assign Production Manager access if you need the production workspace.
+          </p>
         </main>
       </div>
     );

@@ -20,6 +20,7 @@ import { Route as StudioRouteImport } from './routes/studio'
 import { Route as TransparencyRouteImport } from './routes/transparency'
 import { Route as WorkRouteImport } from './routes/work'
 import { Route as AdminIndexRouteImport } from './routes/admin/index'
+import { Route as AdminCatalogRouteImport } from './routes/admin/catalog'
 import { Route as AdminReceiptsRouteImport } from './routes/admin/receipts'
 import { Route as BookQuoteIdRouteImport } from './routes/book.$quoteId'
 import { Route as CasesSlugRouteImport } from './routes/cases.$slug'
@@ -99,6 +100,11 @@ const WorkRoute = WorkRouteImport.update({
 const AdminIndexRoute = AdminIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminCatalogRoute = AdminCatalogRouteImport.update({
+  id: '/catalog',
+  path: '/catalog',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminReceiptsRoute = AdminReceiptsRouteImport.update({
@@ -239,6 +245,7 @@ export interface FileRoutesByFullPath {
   '/studio': typeof StudioRouteWithChildren
   '/transparency': typeof TransparencyRoute
   '/work': typeof WorkRoute
+  '/admin/catalog': typeof AdminCatalogRoute
   '/admin/receipts': typeof AdminReceiptsRoute
   '/book/$quoteId': typeof BookQuoteIdRoute
   '/cases/$slug': typeof CasesSlugRoute
@@ -275,6 +282,7 @@ export interface FileRoutesByTo {
   '/quote': typeof QuoteRoute
   '/transparency': typeof TransparencyRoute
   '/work': typeof WorkRoute
+  '/admin/catalog': typeof AdminCatalogRoute
   '/admin/receipts': typeof AdminReceiptsRoute
   '/book/$quoteId': typeof BookQuoteIdRoute
   '/cases/$slug': typeof CasesSlugRoute
@@ -314,6 +322,7 @@ export interface FileRoutesById {
   '/studio': typeof StudioRouteWithChildren
   '/transparency': typeof TransparencyRoute
   '/work': typeof WorkRoute
+  '/admin/catalog': typeof AdminCatalogRoute
   '/admin/receipts': typeof AdminReceiptsRoute
   '/book/$quoteId': typeof BookQuoteIdRoute
   '/cases/$slug': typeof CasesSlugRoute
@@ -354,6 +363,7 @@ export interface FileRouteTypes {
     | '/studio'
     | '/transparency'
     | '/work'
+    | '/admin/catalog'
     | '/admin/receipts'
     | '/book/$quoteId'
     | '/cases/$slug'
@@ -390,6 +400,7 @@ export interface FileRouteTypes {
     | '/quote'
     | '/transparency'
     | '/work'
+    | '/admin/catalog'
     | '/admin/receipts'
     | '/book/$quoteId'
     | '/cases/$slug'
@@ -428,6 +439,7 @@ export interface FileRouteTypes {
     | '/studio'
     | '/transparency'
     | '/work'
+    | '/admin/catalog'
     | '/admin/receipts'
     | '/book/$quoteId'
     | '/cases/$slug'
@@ -554,6 +566,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/admin/'
       preLoaderRoute: typeof AdminIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/catalog': {
+      id: '/admin/catalog'
+      path: '/catalog'
+      fullPath: '/admin/catalog'
+      preLoaderRoute: typeof AdminCatalogRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/receipts': {
@@ -735,11 +754,13 @@ declare module '@tanstack/react-router' {
 }
 
 interface AdminRouteChildren {
+  AdminCatalogRoute: typeof AdminCatalogRoute
   AdminReceiptsRoute: typeof AdminReceiptsRoute
   AdminIndexRoute: typeof AdminIndexRoute
 }
 
 const AdminRouteChildren: AdminRouteChildren = {
+  AdminCatalogRoute: AdminCatalogRoute,
   AdminReceiptsRoute: AdminReceiptsRoute,
   AdminIndexRoute: AdminIndexRoute,
 }

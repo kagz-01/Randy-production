@@ -4,11 +4,16 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { captureTestimonial, listTestimonials } from "@/lib/server/studio";
-import { SERVICES, WORK } from "@/data/catalog";
+import { SERVICES } from "@/data/catalog";
+import { getPublishedCatalog } from "@/lib/server/catalog";
 
-export const Route = createFileRoute("/studio/marketing")({ component: MarketingPage });
+export const Route = createFileRoute("/studio/marketing")({
+  loader: () => getPublishedCatalog(),
+  component: MarketingPage,
+});
 
 function MarketingPage() {
+  const WORK = Route.useLoaderData();
   const [tms, setTms] = useState<Awaited<ReturnType<typeof listTestimonials>>>([]);
   const [author, setAuthor] = useState("");
   const [body, setBody] = useState("");

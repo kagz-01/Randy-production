@@ -27,6 +27,11 @@ test("schema.sql bootstraps the complete database idempotently", async () => {
       "account",
       "verification",
       "profiles",
+      "admin_role_assignments",
+      "admin_audit_log",
+      "catalog_stories",
+      "catalog_seed_state",
+      "catalog_story_revisions",
       "jobs",
       "quotes",
       "invoices",
@@ -50,6 +55,7 @@ test("schema.sql bootstraps the complete database idempotently", async () => {
     for (const [table, column] of [
       ["quotes", "venue_type"],
       ["profiles", "avatar_data"],
+      ["team_invites", "access_role"],
       ["receipts", "provider_reference"],
       ["knowledge_entries", "search_vector"],
     ]) {
@@ -101,6 +107,122 @@ test("studio event migration creates and indexes the event table idempotently", 
       `select indexname from pg_indexes where schemaname = 'public' and tablename = 'studio_events'`,
     );
     assert.ok(indexes.rows.some((row) => row.indexname === "studio_events_public_start_idx"));
+  } finally {
+    await db.close();
+  }
+});
+
+test("admin roles migration creates role assignments and audit history idempotently", async () => {
+  const db = new PGlite();
+  await db.waitReady;
+  try {
+    await db.exec(`
+      create table profiles (user_id text primary key, role text not null);
+      create table team_invites (
+        id text primary key,
+        email text,
+        name text,
+        role text,
+        team text,
+        status text,
+        invited_by text,
+        token_hash text,
+        expires_at timestamptz,
+        accepted_at timestamptz,
+        revoked_at timestamptz,
+        updated_at timestamptz
+      );
+      insert into profiles (user_id, role) values ('existing-staff', 'staff');
+      insert into team_invites (id, email) values ('existing-invite', 'existing@example.invalid');
+    `);
+    const migration = await readFile(join(migrationsDir, "0002_admin_roles.sql"), "utf8");
+    await db.exec(migration);
+    await db.exec(migration);
+
+    const roleColumns = await db.query(
+      `select column_name from information_schema.columns
+       where table_schema = 'public' and table_name = 'admin_role_assignments'`,
+    );
+    const roleColumnNames = new Set(roleColumns.rows.map((row) => row.column_name));
+    for (const column of ["role", "user_id", "granted_by"]) {
+      assert.ok(roleColumnNames.has(column), `missing admin_role_assignments.${column}`);
+    }
+    const legacyRole = await db.query(
+      "select role from admin_role_assignments where user_id = 'existing-staff'",
+    );
+    assert.equal(legacyRole.rows[0]?.role, "production_manager");
+    const legacyInvite = await db.query(
+      "select access_role from team_invites where id = 'existing-invite'",
+    );
+    assert.equal(legacyInvite.rows[0]?.access_role, "production_manager");
+    await db.query(
+      "insert into team_invites (id, email) values ('new-invite', 'new@example.invalid')",
+    );
+    const newInvite = await db.query(
+      "select access_role from team_invites where id = 'new-invite'",
+    );
+    assert.equal(newInvite.rows[0]?.access_role, "crew");
+
+    const inviteColumns = await db.query(
+      `select column_name from information_schema.columns
+       where table_schema = 'public' and table_name = 'team_invites'`,
+    );
+    assert.ok(
+      inviteColumns.rows.some((row) => row.column_name === "access_role"),
+      "missing team_invites.access_role",
+    );
+
+    const indexes = await db.query(
+      `select indexname from pg_indexes where schemaname = 'public' and tablename = 'admin_role_assignments'`,
+    );
+    assert.ok(indexes.rows.some((row) => row.indexname === "admin_role_assignments_role_idx"));
+
+    const auditIndexes = await db.query(
+      `select indexname from pg_indexes where schemaname = 'public' and tablename = 'admin_audit_log'`,
+    );
+    assert.ok(auditIndexes.rows.some((row) => row.indexname === "admin_audit_log_created_idx"));
+  } finally {
+    await db.close();
+  }
+});
+
+test("catalog CMS migration creates draft, publish, and revision storage idempotently", async () => {
+  const db = new PGlite();
+  await db.waitReady;
+  try {
+    await db.exec("create table profiles (user_id text primary key)");
+    const migration = await readFile(join(migrationsDir, "0003_catalog_cms.sql"), "utf8");
+    await db.exec(migration);
+    await db.exec(migration);
+
+    const tables = await db.query(
+      `select table_name from information_schema.tables
+       where table_schema = 'public' and table_type = 'BASE TABLE'`,
+    );
+    const tableNames = new Set(tables.rows.map((row) => row.table_name));
+    for (const table of ["catalog_stories", "catalog_seed_state", "catalog_story_revisions"]) {
+      assert.ok(tableNames.has(table), `missing table ${table}`);
+    }
+
+    const indexes = await db.query(
+      `select indexname from pg_indexes
+       where schemaname = 'public' and tablename = 'catalog_story_revisions'`,
+    );
+    assert.ok(
+      indexes.rows.some((row) => row.indexname === "catalog_story_revisions_history_idx"),
+    );
+
+    await db.query(
+      `insert into catalog_stories (id, slug, status, published_content)
+       values ('test-story', 'test-story', 'published', '{}'::jsonb)`,
+    );
+    await assert.rejects(
+      db.query(
+        `insert into catalog_stories (id, slug, status)
+         values ('invalid-story', 'invalid-story', 'published')`,
+      ),
+      /check constraint/i,
+    );
   } finally {
     await db.close();
   }

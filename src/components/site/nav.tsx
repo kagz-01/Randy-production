@@ -3,7 +3,8 @@ import { Menu, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { SignOutButton, UserButton } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
-import { getLivePulse, getMe } from "@/lib/server/studio";
+import { getLivePulse, getMe, getMyAdminAccess } from "@/lib/server/studio";
+import { hasAdminPermission } from "@/lib/admin-access";
 import { getWorkspaceNavigation } from "@/lib/workspace-navigation";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -34,6 +35,7 @@ export function SiteNav() {
   const [scrolled, setScrolled] = useState(false);
   const [pulse, setPulse] = useState<{ id: string } | null>(null);
   const [role, setRole] = useState<string | null>(null);
+  const [canManageContent, setCanManageContent] = useState(false);
   const { user, isPending } = useCurrentUserState();
   const userId = user?.id;
   const pathname = useLocation({ select: (location) => location.pathname });
@@ -54,18 +56,25 @@ export function SiteNav() {
   useEffect(() => {
     if (!userId) {
       setRole(null);
+      setCanManageContent(false);
       return;
     }
 
     let active = true;
     setRole(null);
-    getMe()
-      .then((profile) => {
-        if (active) setRole(profile.role);
+    setCanManageContent(false);
+    Promise.all([getMe(), getMyAdminAccess()])
+      .then(([profile, access]) => {
+        if (!active) return;
+        setRole(profile.role);
+        setCanManageContent(hasAdminPermission(access, "content.read"));
       })
       .catch((error) => {
         console.error("[site-nav] Could not verify workspace role", error);
-        if (active) setRole(null);
+        if (active) {
+          setRole(null);
+          setCanManageContent(false);
+        }
       });
 
     return () => {
@@ -165,6 +174,14 @@ export function SiteNav() {
         ) : null}
 
         <div className="flex items-center gap-2">
+          {canManageContent && pathname !== "/admin/catalog" ? (
+            <Link
+              to="/admin/catalog"
+              className="inline-flex min-h-11 items-center rounded-md px-3 text-xs font-medium text-paper/80 transition-colors hover:bg-paper/5 hover:text-paper"
+            >
+              Catalog &amp; media
+            </Link>
+          ) : null}
           {isAdmin && isAdminWorkspace ? (
             <Link
               to="/studio"
@@ -271,6 +288,16 @@ export function SiteNav() {
                 <span aria-hidden className="text-mist/60">
                   →
                 </span>
+              </Link>
+            ) : null}
+            {canManageContent && pathname !== "/admin/catalog" ? (
+              <Link
+                to="/admin/catalog"
+                onClick={() => setOpen(false)}
+                className="flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-sm text-paper/80 transition-colors hover:bg-paper/6 hover:text-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2"
+              >
+                Catalog &amp; media
+                <span aria-hidden className="text-mist/60">→</span>
               </Link>
             ) : null}
             {isStudio ? (

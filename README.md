@@ -288,7 +288,7 @@ Common server-side and build-time configuration:
 | `BETTER_AUTH_SECRET`                                                   | Secret used to protect authentication sessions.                                                                |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`                             | Google OAuth credentials.                                                                                      |
 | `RESEND_API_KEY`, `RESEND_FROM_EMAIL`                                  | Optional passwordless sign-in email delivery.                                                                  |
-| `STUDIO_ADMIN_EMAIL`                                                   | Verified email that receives initial Admin access.                                                             |
+| `STUDIO_ADMIN_EMAIL`                                                   | Verified email that receives initial Owner and Admin access.                                                   |
 | `PAYMENT_MODE` or `PAYMENT_PROVIDER_MODE`                              | Payment mode; live payments require a trusted adapter.                                                         |
 | `PAYMENT_PROVIDER`, `PAYMENT_PROVIDER_URL`, `PAYMENT_PROVIDER_API_KEY` | Trusted payment adapter configuration.                                                                         |
 | `PAYMENT_CURRENCY`                                                     | Payment currency; defaults to `KES`.                                                                           |

@@ -76,6 +76,82 @@ create unique index if not exists profiles_username_ci_unique_idx
   on profiles (lower(username))
   where username is not null;
 
+create table if not exists admin_role_assignments (
+  user_id text not null references profiles(user_id) on delete cascade,
+  role text not null check (
+    role in (
+      'owner',
+      'content_editor',
+      'event_manager',
+      'production_manager',
+      'finance_manager',
+      'crew',
+      'auditor'
+    )
+  ),
+  granted_by text references profiles(user_id) on delete set null,
+  created_at timestamptz not null default now(),
+  primary key (user_id, role)
+);
+
+create index if not exists admin_role_assignments_role_idx
+  on admin_role_assignments (role, user_id);
+
+create table if not exists admin_audit_log (
+  id bigserial primary key,
+  actor_user_id text not null references profiles(user_id) on delete restrict,
+  target_user_id text references profiles(user_id) on delete set null,
+  action text not null,
+  details jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists admin_audit_log_created_idx
+  on admin_audit_log (created_at desc);
+
+create index if not exists admin_audit_log_target_idx
+  on admin_audit_log (target_user_id, created_at desc);
+
+create table if not exists catalog_stories (
+  id text primary key,
+  slug text not null unique,
+  status text not null default 'draft'
+    check (status in ('draft', 'published', 'archived')),
+  sort_order integer not null default 0,
+  published_content jsonb,
+  draft_content jsonb,
+  created_by text references profiles(user_id) on delete set null,
+  updated_by text references profiles(user_id) on delete set null,
+  published_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  check (status <> 'published' or published_content is not null)
+);
+
+create index if not exists catalog_stories_public_order_idx
+  on catalog_stories (sort_order, published_at desc)
+  where status = 'published';
+
+create index if not exists catalog_stories_admin_order_idx
+  on catalog_stories (sort_order, updated_at desc);
+
+create table if not exists catalog_seed_state (
+  id boolean primary key default true check (id),
+  seeded_at timestamptz not null default now()
+);
+
+create table if not exists catalog_story_revisions (
+  id bigserial primary key,
+  story_id text not null references catalog_stories(id) on delete restrict,
+  content jsonb not null,
+  action text not null check (action in ('publish', 'archive', 'rollback', 'pre-rollback')),
+  actor_user_id text references profiles(user_id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists catalog_story_revisions_history_idx
+  on catalog_story_revisions (story_id, created_at desc, id desc);
+
 create table if not exists jobs (
   id text primary key,
   owner_user_id text,
@@ -301,6 +377,15 @@ create table if not exists team_invites (
   email text not null unique,
   name text not null,
   role text not null,
+  access_role text not null default 'crew'
+    check (access_role in (
+      'content_editor',
+      'event_manager',
+      'production_manager',
+      'finance_manager',
+      'crew',
+      'auditor'
+    )),
   team text not null,
   status text not null default 'Invite sent',
   invited_by text,
