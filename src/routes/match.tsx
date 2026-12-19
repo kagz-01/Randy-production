@@ -111,8 +111,8 @@ function MatchPage() {
           </h1>
           <p className="section-lead mt-4 max-w-2xl">
             Not sure which production package fits? Tell us the event size and your main priority.
-            We’ll recommend a package and explain why. Pricing and quote requests happen in Get a
-            Quote.
+            We’ll recommend a package and explain why. Pricing and availability discussions happen
+            when you choose Discuss an Event.
           </p>
         </Reveal>
 
@@ -425,6 +425,31 @@ function MatchPage() {
           </Reveal>
         </div>
       </main>
+      {result && packageDetails ? (
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-paper/10 bg-void/95 px-4 py-3 backdrop-blur-xl lg:hidden">
+          <div className="flex items-center gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="text-[9px] uppercase tracking-[0.16em] text-mist">Recommended start</p>
+              <p className="truncate text-sm font-medium text-paper">{packageDetails.name}</p>
+            </div>
+            <Link
+              to="/quote"
+              search={{
+                eventType,
+                guests,
+                tier: result.tier,
+                venueType,
+                services: result.services.join(","),
+              }}
+            >
+              <Button className="min-h-12 shrink-0">
+                Discuss
+                <ArrowRight className="size-4" aria-hidden />
+              </Button>
+            </Link>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

@@ -302,12 +302,12 @@ function ProjectPortal() {
         </header>
 
         <div className="mt-7 grid min-w-0 gap-6 lg:grid-cols-[210px_minmax(0,1fr)]">
-          <aside className="min-w-0 lg:sticky lg:top-24 lg:self-start">
+          <aside className="sticky top-[4.75rem] z-30 -mx-4 min-w-0 border-y border-paper/10 bg-void/95 px-4 py-2 backdrop-blur-xl lg:top-24 lg:mx-0 lg:self-start lg:border-0 lg:bg-transparent lg:px-0 lg:py-0 lg:backdrop-blur-none">
             <p className="mb-3 px-2 text-[10px] font-semibold uppercase tracking-[0.16em] text-mist">
               Project workspace
             </p>
             <div
-              className="grid grid-cols-2 gap-2 sm:flex sm:overflow-x-auto sm:pb-2 lg:flex-col lg:overflow-visible lg:pb-0"
+              className="flex gap-2 overflow-x-auto pb-1 snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:flex-col lg:overflow-visible lg:pb-0 lg:snap-none"
               role="group"
               aria-label="Project sections"
             >
@@ -321,7 +321,7 @@ function ProjectPortal() {
                     aria-pressed={selected}
                     onClick={() => setSection(item.id)}
                     className={cn(
-                      "flex min-h-11 min-w-0 items-center gap-2 rounded-lg border px-2 text-left text-xs font-medium transition-colors sm:shrink-0 sm:gap-3 sm:px-3 sm:text-sm lg:w-full",
+                      "flex min-h-11 shrink-0 snap-start items-center gap-2 rounded-lg border px-3 text-left text-xs font-medium transition-colors sm:px-3 sm:text-sm lg:w-full lg:snap-none",
                       selected
                         ? "border-blue/25 bg-blue/10 text-paper"
                         : "border-transparent text-mist hover:border-paper/10 hover:bg-paper/5 hover:text-paper",

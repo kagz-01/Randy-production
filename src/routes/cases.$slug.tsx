@@ -276,6 +276,15 @@ function CasePage() {
         </div>
       </main>
 
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-paper/10 bg-void/95 px-4 py-3 backdrop-blur-xl sm:hidden">
+        <Link
+          to="/quote"
+          className="flex min-h-12 w-full items-center justify-center rounded-md bg-blue px-5 text-sm font-semibold text-paper transition-colors hover:bg-blue-2"
+        >
+          Discuss a similar event
+        </Link>
+      </div>
+
       {selectedIndex !== null && galleryImages[selectedIndex] ? (
         <div
           ref={lightboxRef}

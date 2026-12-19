@@ -249,7 +249,7 @@ function EventPlannerPage() {
 
         <nav
           aria-label="Planner sections"
-          className="mt-5 grid grid-cols-3 gap-2 text-[10px] uppercase tracking-[0.14em] text-mist sm:max-w-xl"
+          className="sticky top-[4.75rem] z-30 -mx-4 mt-5 grid grid-cols-3 gap-2 border-y border-paper/10 bg-void/95 px-4 py-2 text-[10px] uppercase tracking-[0.14em] text-mist backdrop-blur-xl sm:mx-0 sm:max-w-xl sm:rounded-lg sm:border sm:px-2"
         >
           <PlannerStep number="01" label="Event context" href="#event-details" />
           <PlannerStep number="02" label="Room concept" href="#room-concept" />
@@ -653,6 +653,17 @@ function EventPlannerPage() {
           </aside>
         </div>
       </main>
+      <div className="fixed inset-x-0 bottom-0 z-40 border-t border-paper/10 bg-void/95 px-4 py-3 backdrop-blur-xl lg:hidden">
+        <Button
+          variant="primary"
+          onClick={continueToQuote}
+          disabled={!draftLoaded}
+          className="min-h-12 w-full"
+        >
+          Use this brief to discuss the event
+          <ArrowRight className="size-4" aria-hidden />
+        </Button>
+      </div>
     </div>
   );
 }

@@ -231,6 +231,22 @@ function StudioEventPage() {
           </div>
         </article>
       </main>
+      {event.status === "published" &&
+      event.ticket_status === "available" &&
+      event.ticket_url ? (
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-paper/10 bg-void/95 px-4 py-3 backdrop-blur-xl lg:hidden">
+          <a
+            href={event.ticket_url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-md bg-blue px-5 text-sm font-semibold text-paper transition-colors hover:bg-blue-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2"
+          >
+            <Ticket className="size-4" aria-hidden="true" />
+            {event.ticket_label || "Get tickets"}
+            <ExternalLink className="size-3.5" aria-hidden="true" />
+          </a>
+        </div>
+      ) : null}
       <SiteFooter />
     </div>
   );
