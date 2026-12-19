@@ -171,7 +171,7 @@ function Home() {
                 to="/quote"
                 className={`${buttonVariants({ variant: "primary", size: "lg" })} cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2`}
               >
-                {homepage?.heroPrimaryLabel ?? "Start your quote"}
+                {homepage?.heroPrimaryLabel ?? "Discuss your event"}
                 <ArrowRight className="size-4" aria-hidden />
               </Link>
               <a
@@ -231,8 +231,8 @@ function Home() {
                 The room empties. The story keeps moving.
               </h2>
               <p className="mt-4 text-sm leading-relaxed text-mist md:text-base">
-                One film from our commercial collection shows how product and event moments carry
-                beyond the showroom, launch or live event.
+                One real production shows the finish, pacing and level of integration you can expect:
+                a moment is designed, delivered and carried beyond the live event.
               </p>
               <p className="mt-4 border-t border-paper/10 pt-4 font-serif text-lg text-paper">
                 {featuredFilm.video.title}
@@ -243,7 +243,7 @@ function Home() {
                   search={{ services: "film" }}
                   className={`${buttonVariants({ variant: "primary", size: "lg" })} w-full cursor-pointer justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2`}
                 >
-                  Plan a production
+                  Discuss this production
                   <ArrowRight className="size-4" aria-hidden />
                 </Link>
                 <Link
@@ -259,50 +259,6 @@ function Home() {
           </div>
         </section>
       ) : null}
-
-      <section className="shell relative z-1 py-12 md:py-16" aria-labelledby="start-heading">
-        <Reveal>
-          <p className="eyebrow">Choose how to begin</p>
-          <h2
-            id="start-heading"
-            className="mt-3 font-serif text-3xl tracking-tighter text-paper md:text-5xl"
-          >
-            Start with the part you know.
-          </h2>
-        </Reveal>
-        <div className="mt-6 grid gap-3 md:grid-cols-3">
-          <Reveal className="h-full">
-            <StartPathCard
-              to="/quote"
-              icon={<Clapperboard className="size-5 text-blue-2" aria-hidden />}
-              context="Ready to price"
-              title="Get a Quote"
-              description="Build your production scope and see the estimate."
-              action="Build your quote"
-            />
-          </Reveal>
-          <Reveal delay={0.06} className="h-full">
-            <StartPathCard
-              to="/match"
-              icon={<Aperture className="size-5 text-blue-2" aria-hidden />}
-              context="Need a recommendation"
-              title="Help Me Choose"
-              description="Find a package that fits your event and priorities."
-              action="Find my package"
-            />
-          </Reveal>
-          <Reveal delay={0.12} className="h-full">
-            <StartPathCard
-              to="/look"
-              icon={<Layers3 className="size-5 text-blue-2" aria-hidden />}
-              context="Have a vision"
-              title="Plan Your Event"
-              description="Shape the room and share your creative brief."
-              action="Create a room concept"
-            />
-          </Reveal>
-        </div>
-      </section>
 
       <section
         id="story"
@@ -357,9 +313,56 @@ function Home() {
         </div>
       </section>
 
+      <section className="shell relative z-1 py-12 md:py-16" aria-labelledby="start-heading">
+        <Reveal>
+          <p className="eyebrow">Choose your next step</p>
+          <h2
+            id="start-heading"
+            className="mt-3 max-w-[15ch] font-serif text-3xl tracking-tighter text-paper md:text-5xl"
+          >
+            You do not need every detail ready.
+          </h2>
+        </Reveal>
+        <p className="mt-4 max-w-2xl text-base leading-relaxed text-mist md:text-lg">
+          Start from the stage you are at. We will help bring the brief, production and story together.
+        </p>
+        <div className="mt-6 grid gap-3 md:grid-cols-3">
+          <Reveal className="h-full">
+            <StartPathCard
+              to="/quote"
+              icon={<Clapperboard className="size-5 text-blue-2" aria-hidden />}
+              context="Ready to discuss"
+              title="Discuss your event"
+              description="Share the date, venue and priorities. Turn the idea into a clear scope."
+              action="Talk about the production"
+            />
+          </Reveal>
+          <Reveal delay={0.06} className="h-full">
+            <StartPathCard
+              to="/match"
+              icon={<Aperture className="size-5 text-blue-2" aria-hidden />}
+              context="Not sure what fits"
+              title="Help Me Choose"
+              description="Answer a few focused questions to find the right place to start."
+              action="Find my starting point"
+            />
+          </Reveal>
+          <Reveal delay={0.12} className="h-full">
+            <StartPathCard
+              to="/look"
+              icon={<Layers3 className="size-5 text-blue-2" aria-hidden />}
+              context="You already have a vision"
+              title="Plan the room"
+              description="Shape the look, atmosphere and flow before the production begins."
+              action="Create a room concept"
+            />
+          </Reveal>
+        </div>
+      </section>
+
       <section className="shell relative z-1 py-20 md:py-28">
         <Reveal>
-          <Header title="Stories from the full catalog." />
+          <Header title="See what each kind of moment can become." />
         </Reveal>
         <div className="mt-8 grid gap-4 grid-cols-1 md:grid-cols-12">
           {featuredWork ? (
@@ -451,7 +454,7 @@ function Home() {
                 to="/quote"
                 className={`${buttonVariants({ variant: "primary", size: "lg" })} cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2`}
               >
-                {homepage?.closingPrimaryLabel ?? "Start your quote"}
+                {homepage?.closingPrimaryLabel ?? "Discuss your event"}
                 <ArrowRight className="size-4" aria-hidden />
               </Link>
               <Link
