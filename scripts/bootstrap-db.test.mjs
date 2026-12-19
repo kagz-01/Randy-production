@@ -237,6 +237,12 @@ test("catalog media migration tracks private uploads and public promotion idempo
     const migration = await readFile(join(migrationsDir, "0004_catalog_media_assets.sql"), "utf8");
     await db.exec(migration);
     await db.exec(migration);
+    const deletionMigration = await readFile(
+      join(migrationsDir, "0005_catalog_media_deletion.sql"),
+      "utf8",
+    );
+    await db.exec(deletionMigration);
+    await db.exec(deletionMigration);
 
     const columns = await db.query(
       `select column_name from information_schema.columns
@@ -277,6 +283,21 @@ test("catalog media migration tracks private uploads and public promotion idempo
       ),
       /check constraint/i,
     );
+    await db.query(
+      `update catalog_media_assets
+       set status = 'published', public_path = 'catalog/cover.webp'
+       where id = '6aee9a31-e2d6-4d60-a823-288dce67b2fd'`,
+    );
+    await db.query(
+      `update catalog_media_assets set status = 'deleting'
+       where id = '6aee9a31-e2d6-4d60-a823-288dce67b2fd'`,
+    );
+    const deletingAsset = await db.query(
+      `select status, public_path from catalog_media_assets
+       where id = '6aee9a31-e2d6-4d60-a823-288dce67b2fd'`,
+    );
+    assert.equal(deletingAsset.rows[0].status, "deleting");
+    assert.equal(deletingAsset.rows[0].public_path, "catalog/cover.webp");
   } finally {
     await db.close();
   }

@@ -223,11 +223,16 @@ export async function promoteStagedCatalogMedia(
 }
 
 export async function deleteCatalogMediaObject(bucketId: string, path: string): Promise<void> {
-  await storageJson(`/object/${encodeURIComponent(bucketId)}`, {
-    method: "DELETE",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ prefixes: [path] }),
-  });
+  try {
+    await storageJson(`/object/${encodeURIComponent(bucketId)}`, {
+      method: "DELETE",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ prefixes: [path] }),
+    });
+  } catch (cause) {
+    if (cause instanceof StorageRequestError && cause.status === 404) return;
+    throw cause;
+  }
 }
 
 export function publicCatalogMediaUrl(path: string): string {

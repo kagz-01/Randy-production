@@ -18,8 +18,10 @@ import {
   archiveCatalogStory,
   completeCatalogMediaUpload,
   createCatalogMediaUpload,
+  deleteCatalogMediaAsset,
   getCatalogMediaPreviewUrls,
   listAdminCatalog,
+  listCatalogMediaAssets,
   listCatalogRevisions,
   publishCatalogStory,
   reorderCatalogStories,
@@ -57,6 +59,7 @@ function revisionLabel(revision: CatalogStoryRevision) {
 
 export function CatalogCms() {
   const [stories, setStories] = useState<CatalogAdminStory[]>([]);
+  const [mediaAssets, setMediaAssets] = useState<Awaited<ReturnType<typeof listCatalogMediaAssets>>>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [content, setContent] = useState<CatalogStoryContent>(EMPTY_CONTENT);
   const [revisions, setRevisions] = useState<CatalogStoryRevision[]>([]);
@@ -67,6 +70,7 @@ export function CatalogCms() {
   const [canPublish, setCanPublish] = useState(false);
   const [isAdminUser, setIsAdminUser] = useState(false);
   const [uploadingField, setUploadingField] = useState<string | null>(null);
+  const [removingAssetId, setRemovingAssetId] = useState<string | null>(null);
   const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [preview, setPreview] = useState(false);
@@ -83,6 +87,7 @@ export function CatalogCms() {
       ),
     [content, previewUrls],
   );
+  const currentDraftMedia = useMemo(() => new Set(catalogMediaReferences(content)), [content]);
   const load = useCallback(async (targetId: string | null = null) => {
     setLoading(true);
     setError(null);
@@ -93,6 +98,7 @@ export function CatalogCms() {
         setCanWrite(false);
         setCanPublish(false);
         setIsAdminUser(false);
+        setMediaAssets([]);
         setError("You do not have permission to manage catalog content.");
         return;
       }
@@ -101,7 +107,11 @@ export function CatalogCms() {
       setCanPublish(hasAdminPermission(access, "content.publish"));
       setIsAdminUser(access.isOwner || access.roles.includes("admin"));
       const rows = await listAdminCatalog();
+      const assets = hasAdminPermission(access, "content.write")
+        ? await listCatalogMediaAssets()
+        : [];
       setStories(rows);
+      setMediaAssets(assets);
       const nextStory = rows.find((story) => story.id === targetId) ?? rows[0] ?? null;
       setSelectedId(nextStory?.id ?? null);
       if (nextStory) {
@@ -175,6 +185,13 @@ export function CatalogCms() {
       onUploaded(reference);
       setPreviewUrls({});
       setPreview(false);
+      try {
+        setMediaAssets(await listCatalogMediaAssets());
+      } catch (refreshError) {
+        console.error("[catalog-cms] Uploaded media, but could not refresh the media library", refreshError);
+        toast.error("Upload completed, but the media library could not be refreshed.");
+        return;
+      }
       toast.success("Media uploaded and verified in private staging.");
     } catch (cause) {
       console.error("[catalog-cms] Could not upload catalog media", cause);
@@ -208,6 +225,34 @@ export function CatalogCms() {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = "";
     if (file) void uploadMediaFile(field, file, onUploaded);
+  }
+
+  async function removeMediaAsset(assetId: string) {
+    if (currentDraftMedia.has(assetId.toLowerCase())) {
+      toast.error("Remove this upload from the current draft before deleting it.");
+      return;
+    }
+    setRemovingAssetId(assetId);
+    let removed = false;
+    let refreshed = false;
+    try {
+      await deleteCatalogMediaAsset({ data: { assetId } });
+      removed = true;
+    } catch (cause) {
+      console.error("[catalog-cms] Could not remove catalog media", cause);
+      toast.error(cause instanceof Error ? cause.message : "The media could not be removed.");
+    }
+    try {
+      setMediaAssets(await listCatalogMediaAssets());
+      refreshed = true;
+    } catch (refreshError) {
+      console.error("[catalog-cms] Could not refresh the media library after removal", refreshError);
+      toast.error(removed
+        ? "Media was removed, but the library could not be refreshed."
+        : "The media library could not be refreshed.");
+    }
+    if (removed && refreshed) toast.success("Unused media and its storage objects were removed.");
+    setRemovingAssetId(null);
   }
 
   async function saveDraft() {
@@ -633,6 +678,78 @@ export function CatalogCms() {
               ) : null}
             </section>
           </div>
+        ) : null}
+        {authorized && canWrite ? (
+          <section className="mt-5 rounded-xl border border-paper/10 bg-ink/60 p-4 md:p-6" aria-labelledby="catalog-media-library-heading">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 id="catalog-media-library-heading" className="font-serif text-xl">Media library</h2>
+                <p className="mt-1 text-sm text-mist">
+                  Media in current stories and published history is protected. Unused uploads can be removed here.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="line"
+                size="sm"
+                disabled={saving || uploadingField !== null || removingAssetId !== null}
+                onClick={() =>
+                  void listCatalogMediaAssets()
+                    .then(setMediaAssets)
+                    .catch((cause) => {
+                      console.error("[catalog-cms] Could not refresh the media library", cause);
+                      toast.error(cause instanceof Error ? cause.message : "The media library could not be refreshed.");
+                    })
+                }
+              >
+                Refresh media
+              </Button>
+            </div>
+            {mediaAssets.length ? (
+              <ul className="mt-4 divide-y divide-paper/10">
+                {mediaAssets.map((asset) => {
+                  const attachedToCurrentDraft = currentDraftMedia.has(asset.id.toLowerCase());
+                  const inUse = asset.reference_count > 0;
+                  return (
+                    <li key={asset.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                      <div className="min-w-0">
+                        <p className="truncate text-sm font-medium text-paper">{asset.original_name}</p>
+                        <p className="mt-1 text-xs text-mist">
+                          {asset.content_type} · {Math.ceil(Number(asset.byte_size) / (1024 * 1024))} MiB
+                          {" · "}{asset.status}
+                          {" · "}{inUse ? `Referenced in ${asset.reference_count} catalog record(s)` : "Unused"}
+                          {attachedToCurrentDraft ? " · Attached to this unsaved draft" : ""}
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="line"
+                        size="sm"
+                        aria-label={`${asset.status === "deleting" ? "Retry cleanup of" : "Delete"} ${asset.original_name}`}
+                        disabled={
+                          inUse ||
+                          attachedToCurrentDraft ||
+                          saving ||
+                          uploadingField !== null ||
+                          removingAssetId !== null
+                        }
+                        onClick={() => void removeMediaAsset(asset.id)}
+                      >
+                        <Trash2 className="size-3.5" aria-hidden="true" />
+                        {removingAssetId === asset.id
+                          ? "Removing…"
+                          : asset.status === "deleting"
+                            ? "Retry cleanup"
+                            : "Delete unused"}
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : (
+              <p className="mt-4 text-sm text-mist">No uploaded media is available yet.</p>
+            )}
+          </section>
         ) : null}
       </main>
     </div>

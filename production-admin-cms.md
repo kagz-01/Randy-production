@@ -128,8 +128,13 @@ Phase 1 authorization foundation is in place. Phase 2 is in progress:
   approved public media URLs, private uploads, signed previews, and published
   history. Verified staged media is copied to the public bucket on publish.
 
+Reference-aware media cleanup is implemented: draft saves and deletion
+serialize on media-asset rows, and assets referenced by current story content
+or revision history cannot be removed. The Media Library lets authorized
+editors remove unused uploads and retry interrupted storage cleanup.
+
 Still required before Phase 2 is complete: provision the private
-`randy-production-media-staging` bucket in Supabase, verify the live upload and
-promotion flow against that project, and add media reference/deletion safety
-and orphan cleanup. The implementation accepts only the approved public
-Supabase bucket or verified staged assets. Homepage content remains in Phase 3.
+`randy-production-media-staging` bucket in Supabase and verify the live upload
+and promotion flow against that project. Do not test against production media
+until the intended bucket and credentials are configured. Homepage content
+remains in Phase 3.

@@ -163,14 +163,18 @@ create table if not exists catalog_media_assets (
   staging_path text not null unique,
   public_path text unique,
   status text not null default 'uploading'
-    check (status in ('uploading', 'staged', 'published', 'rejected')),
+    check (status in ('uploading', 'staged', 'published', 'rejected', 'deleting')),
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   check (
     (content_type in ('image/jpeg', 'image/png', 'image/webp') and byte_size <= 20971520)
     or (content_type in ('video/mp4', 'video/webm') and byte_size <= 262144000)
   ),
-  check ((status = 'published') = (public_path is not null))
+  check (
+    status = 'deleting'
+    or (status = 'published' and public_path is not null)
+    or (status in ('uploading', 'staged', 'rejected') and public_path is null)
+  )
 );
 
 create index if not exists catalog_media_assets_owner_idx

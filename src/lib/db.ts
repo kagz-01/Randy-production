@@ -1,6 +1,14 @@
 import { pendingMigrations } from "../../scripts/migration-plan.mjs";
 import { isPreviewFixturesEnabled } from "./env.server";
 import { seedPreviewFixtures } from "./preview-fixtures.server";
+import {
+  rejectNestedTransaction,
+  toPgliteSql,
+  toSql,
+  type Sql,
+} from "./sql-adapter";
+
+export type { Sql } from "./sql-adapter";
 
 /** Which database backend is active. */
 export type DbSource = "postgres" | "pglite";
@@ -23,19 +31,6 @@ if (process.env.VERCEL === "1" && !databaseUrl) {
 }
 
 export const dbSource: DbSource = databaseUrl ? "postgres" : "pglite";
-
-/**
- * Minimal shared SQL surface, satisfied by PostgreSQL and PGLite. Both the
- * tagged-template and `.query()` forms resolve to an array of row objects:
- *
- *   const sql = await getSql();
- *   const rows = await sql`select * from todos where id = ${id}`; // parameterized
- *   const rows2 = await sql.query("select * from todos where id = $1", [id]);
- */
-export interface Sql {
-  <T = Record<string, unknown>>(strings: TemplateStringsArray, ...values: unknown[]): Promise<T[]>;
-  query<T = Record<string, unknown>>(text: string, params?: unknown[]): Promise<T[]>;
-}
 
 /**
  * The Postgres pool and PGLite instance live on globalThis so dev HMR does not
@@ -70,22 +65,6 @@ const identity = (v: string) => v;
 
 type Run = <T>(text: string, params: unknown[]) => Promise<T[]>;
 
-/** Wrap a query runner in the tagged-template + `.query()` `Sql` surface. */
-function toSql(run: Run): Sql {
-  const sql = (async <T = Record<string, unknown>>(
-    strings: TemplateStringsArray,
-    ...values: unknown[]
-  ): Promise<T[]> => {
-    // Rebuild with $1, $2, … placeholders so values stay parameterized.
-    let text = strings[0];
-    for (let i = 0; i < values.length; i += 1) text += `$${i + 1}${strings[i + 1]}`;
-    return run<T>(text, values);
-  }) as unknown as Sql;
-  sql.query = <T = Record<string, unknown>>(text: string, params: unknown[] = []) =>
-    run<T>(text, params);
-  return sql;
-}
-
 function createPostgresSql(): Promise<Sql> {
   globalRef.__pgSqlPromise__ ??= (async () => {
     // Supabase's transaction pooler is intended for serverless workloads. Keep
@@ -101,9 +80,37 @@ function createPostgresSql(): Promise<Sql> {
       connectionTimeoutMillis: 10_000,
       idleTimeoutMillis: 10_000,
     });
-    return toSql(async <T>(text: string, params: unknown[]) => {
+    const run: Run = async <T>(text: string, params: unknown[]) => {
       const res = await pool.query(text, params);
       return res.rows as T[];
+    };
+    return toSql(run, async <T>(callback: (sql: Sql) => Promise<T>) => {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        const transactionSql = toSql(
+          async <Row>(text: string, params: unknown[]) => {
+            const result = await client.query(text, params);
+            return result.rows as Row[];
+          },
+          rejectNestedTransaction,
+        );
+        const result = await callback(transactionSql);
+        await client.query("COMMIT");
+        return result;
+      } catch (error) {
+        try {
+          await client.query("ROLLBACK");
+        } catch (rollbackError) {
+          throw new AggregateError(
+            [error, rollbackError],
+            "The database transaction failed and could not be rolled back.",
+          );
+        }
+        throw error;
+      } finally {
+        client.release();
+      }
     });
   })().catch((err) => {
     globalRef.__pgSqlPromise__ = undefined;
@@ -164,10 +171,7 @@ async function createPgliteSql(): Promise<Sql> {
   globalRef.__pgliteMigrateChain__ = pass;
   await pass;
 
-  const sql = toSql(async <T>(text: string, params: unknown[]) => {
-    const result = await pg.query<T>(text, params);
-    return result.rows;
-  });
+  const sql = toPgliteSql(pg);
   if (isPreviewFixturesEnabled()) {
     globalRef.__previewFixturesPromise__ ??= seedPreviewFixtures(sql).catch((error) => {
       globalRef.__previewFixturesPromise__ = undefined;

@@ -22,12 +22,14 @@ import {
   validateCatalogMediaSize,
   type CatalogMediaType,
 } from "@/lib/catalog-media-assets";
+import { catalogMediaAssetIsReferenced } from "@/lib/catalog-media-references.server";
 import { authMiddleware } from "@/lib/auth/middleware";
 import { hasAdminPermission, type AdminAccess } from "@/lib/admin-access";
 import { requireAdminPermission } from "@/lib/server/studio";
 
 const storyIdSchema = z.string().trim().min(1).max(120);
 const mediaAssetIdSchema = z.string().uuid();
+const catalogMediaDeleteInputSchema = z.object({ assetId: mediaAssetIdSchema }).strict();
 const storyDraftInputSchema = z
   .object({
     storyId: storyIdSchema.optional(),
@@ -68,7 +70,18 @@ type CatalogMediaDbRow = {
   byte_size: number | string;
   staging_path: string;
   public_path: string | null;
-  status: "uploading" | "staged" | "published" | "rejected";
+  status: "uploading" | "staged" | "published" | "rejected" | "deleting";
+  created_at?: string;
+};
+
+type CatalogMediaLibraryRow = {
+  id: string;
+  original_name: string;
+  content_type: CatalogMediaType;
+  byte_size: number | string;
+  status: CatalogMediaDbRow["status"];
+  created_at: string;
+  reference_count: number;
 };
 
 type CatalogDbRow = {
@@ -140,22 +153,21 @@ async function findCatalogMediaAssets(
   assetIds: string[],
   userId: string,
   access: AdminAccess,
+  lockForDraftSave = false,
 ): Promise<CatalogMediaDbRow[]> {
   if (!assetIds.length) return [];
-  const rows = await sql<CatalogMediaDbRow>`
-    select id, created_by, original_name, content_type, byte_size,
-      staging_path, public_path, status
-    from catalog_media_assets
-    where id = any(${assetIds}::uuid[])
-  `;
+  const rows = await sql.query<CatalogMediaDbRow>(
+    `select id, created_by, original_name, content_type, byte_size,
+        staging_path, public_path, status
+      from catalog_media_assets
+      where id = any($1::uuid[])${lockForDraftSave ? " for share" : ""}`,
+    [assetIds],
+  );
   if (rows.length !== assetIds.length) {
     throw new Error("One or more media uploads no longer exist. Upload them again.");
   }
   for (const row of rows) {
-    if (
-      row.status !== "staged" &&
-      row.status !== "published"
-    ) {
+    if (row.status !== "staged" && row.status !== "published") {
       throw new Error(`"${row.original_name}" has not been verified for use yet.`);
     }
     if (!canManageAllCatalogMedia(access) && row.created_by !== userId) {
@@ -163,6 +175,84 @@ async function findCatalogMediaAssets(
     }
   }
   return rows;
+}
+
+async function markCatalogMediaForDeletion(
+  sql: Sql,
+  assetId: string,
+  userId: string,
+  access: AdminAccess,
+): Promise<CatalogMediaDbRow> {
+  return sql.transaction(async (transaction) => {
+    const rows = await transaction<CatalogMediaDbRow>`
+      select id, created_by, original_name, content_type, byte_size,
+        staging_path, public_path, status
+      from catalog_media_assets
+      where id = ${assetId}
+      for update
+    `;
+    const asset = rows[0];
+    if (!asset) throw new Error("This media asset no longer exists.");
+    if (!canManageAllCatalogMedia(access) && asset.created_by !== userId) {
+      throw new Error("Content Editors can only remove media they uploaded.");
+    }
+    if (await catalogMediaAssetIsReferenced(transaction, asset)) {
+      throw new Error("This media is referenced by catalog content or revision history. Remove those references before deleting it.");
+    }
+    if (asset.status !== "deleting") {
+      const marked = await transaction<{ id: string }>`
+        update catalog_media_assets
+        set status = 'deleting', updated_at = now()
+        where id = ${assetId}
+        returning id
+      `;
+      if (!marked[0]) throw new Error("The media asset changed before deletion could start.");
+    }
+    return asset;
+  });
+}
+
+async function removeCatalogMediaAsset(
+  sql: Sql,
+  assetId: string,
+  userId: string,
+  access: AdminAccess,
+): Promise<void> {
+  const asset = await markCatalogMediaForDeletion(sql, assetId, userId, access);
+  const storage = await import("@/lib/catalog-storage.server");
+
+  await storage.deleteCatalogMediaObject(CATALOG_MEDIA_STAGING_BUCKET, asset.staging_path);
+  if (asset.public_path) {
+    const { CATALOG_MEDIA_BUCKET } = await import("@/data/catalog-media");
+    await storage.deleteCatalogMediaObject(CATALOG_MEDIA_BUCKET, asset.public_path);
+  }
+
+  await sql.transaction(async (transaction) => {
+    const rows = await transaction<CatalogMediaDbRow>`
+      select id, created_by, original_name, content_type, byte_size,
+        staging_path, public_path, status
+      from catalog_media_assets
+      where id = ${assetId}
+      for update
+    `;
+    const current = rows[0];
+    if (!current || current.status !== "deleting") {
+      throw new Error("The media deletion state changed. Refresh and retry cleanup.");
+    }
+    if (await catalogMediaAssetIsReferenced(transaction, current)) {
+      throw new Error("Catalog content now references this media. The storage object was removed, but the asset record is retained for review.");
+    }
+    await transaction`
+      delete from catalog_media_assets where id = ${assetId} and status = 'deleting'
+    `;
+    await transaction`
+      insert into admin_audit_log (actor_user_id, target_user_id, action, details)
+      values (
+        ${userId}, null, 'catalog.media.deleted',
+        jsonb_build_object('asset_id', ${assetId}::text, 'original_name', ${asset.original_name}::text)
+      )
+    `;
+  });
 }
 
 async function promoteDraftMedia(
@@ -260,6 +350,53 @@ export const listAdminCatalog = createServerFn({ method: "GET" })
       order by sort_order, lower(slug)
     `;
     return rows.map((row) => ({ ...row, content: parseContent(row.content) }));
+  });
+
+export const listCatalogMediaAssets = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const access = await requireAdminPermission(context.userId, "content.write");
+    const sql = await getSql();
+    const ownerFilter = canManageAllCatalogMedia(access) ? "" : "and asset.created_by = $1";
+    const rows = await sql.query<CatalogMediaLibraryRow>(
+      `select asset.id, asset.original_name, asset.content_type, asset.byte_size,
+          asset.status, asset.created_at::text as created_at,
+          (
+            select count(*)::integer from catalog_stories story
+            where position(lower('catalog-media://' || asset.id::text) in lower(coalesce(story.draft_content::text, ''))) > 0
+              or position(lower('catalog-media://' || asset.id::text) in lower(coalesce(story.published_content::text, ''))) > 0
+              or (
+                asset.public_path is not null
+                and (
+                  position(lower(asset.public_path) in lower(coalesce(story.draft_content::text, ''))) > 0
+                  or position(lower(asset.public_path) in lower(coalesce(story.published_content::text, ''))) > 0
+                )
+              )
+          ) + (
+            select count(*)::integer from catalog_story_revisions revision
+            where position(lower('catalog-media://' || asset.id::text) in lower(revision.content::text)) > 0
+              or (
+                asset.public_path is not null
+                and position(lower(asset.public_path) in lower(revision.content::text)) > 0
+              )
+          ) as reference_count
+        from catalog_media_assets asset
+        ${ownerFilter}
+        order by asset.created_at desc
+        limit 200`,
+      canManageAllCatalogMedia(access) ? [] : [context.userId],
+    );
+    return rows;
+  });
+
+export const deleteCatalogMediaAsset = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => catalogMediaDeleteInputSchema.parse(input))
+  .handler(async ({ context, data }) => {
+    const access = await requireAdminPermission(context.userId, "content.write");
+    const sql = await getSql();
+    await removeCatalogMediaAsset(sql, data.assetId, context.userId, access);
+    return { ok: true as const };
   });
 
 export const createCatalogMediaUpload = createServerFn({ method: "POST" })
@@ -422,63 +559,66 @@ export const saveCatalogDraft = createServerFn({ method: "POST" })
     const sql = await getSql();
     await ensureInitialCatalog(sql);
     const content = catalogStoryContentSchema.parse(data.content);
-    await findCatalogMediaAssets(
-      sql,
-      catalogMediaReferences(content),
-      context.userId,
-      access,
-    );
     const storyId = data.storyId ?? `${slugify(content.title)}-${crypto.randomUUID().slice(0, 6)}`;
-    if (data.storyId) {
-      const ownerRows = await sql<{ created_by: string | null }>`
-        select created_by from catalog_stories where id = ${storyId}
-      `;
-      if (!canManageCatalogStory(access, ownerRows[0]?.created_by ?? null, context.userId)) {
-        throw new Error("Content Editors can only change stories they created.");
+    return sql.transaction(async (transaction) => {
+      await findCatalogMediaAssets(
+        transaction,
+        catalogMediaReferences(content),
+        context.userId,
+        access,
+        true,
+      );
+      if (data.storyId) {
+        const ownerRows = await transaction<{ created_by: string | null }>`
+          select created_by from catalog_stories where id = ${storyId}
+        `;
+        if (!canManageCatalogStory(access, ownerRows[0]?.created_by ?? null, context.userId)) {
+          throw new Error("Content Editors can only change stories they created.");
+        }
+        const saved = await transaction<{ id: string }>`
+          with updated as (
+            update catalog_stories
+            set draft_content = ${JSON.stringify(content)}::jsonb,
+                updated_by = ${context.userId},
+                updated_at = now()
+            where id = ${storyId} and status <> 'archived'
+            returning id
+          ), logged as (
+            insert into admin_audit_log (actor_user_id, target_user_id, action, details)
+            select ${context.userId}, null, 'catalog.draft.saved',
+              jsonb_build_object('story_id', updated.id)
+            from updated
+            returning id
+          )
+          select id from updated
+        `;
+        if (!saved[0]) throw new Error("This story is archived or no longer exists.");
+        return { id: storyId };
       }
-      const saved = await sql<{ id: string }>`
-        with updated as (
-          update catalog_stories
-          set draft_content = ${JSON.stringify(content)}::jsonb,
-              updated_by = ${context.userId},
-              updated_at = now()
-          where id = ${storyId} and status <> 'archived'
+
+      const inserted = await transaction<{ id: string }>`
+        with created as (
+          insert into catalog_stories (
+            id, slug, status, sort_order, draft_content, created_by, updated_by
+          )
+          values (
+            ${storyId}, ${storyId}, 'draft',
+            (select coalesce(max(sort_order), -1) + 1 from catalog_stories),
+            ${JSON.stringify(content)}::jsonb, ${context.userId}, ${context.userId}
+          )
           returning id
         ), logged as (
           insert into admin_audit_log (actor_user_id, target_user_id, action, details)
-          select ${context.userId}, null, 'catalog.draft.saved',
-            jsonb_build_object('story_id', updated.id)
-          from updated
+          select ${context.userId}, null, 'catalog.draft.created',
+            jsonb_build_object('story_id', created.id)
+          from created
           returning id
         )
-        select id from updated
+        select id from created
       `;
-      if (!saved[0]) throw new Error("This story is archived or no longer exists.");
-      return { id: storyId };
-    }
-
-    const inserted = await sql<{ id: string }>`
-      with created as (
-        insert into catalog_stories (
-          id, slug, status, sort_order, draft_content, created_by, updated_by
-        )
-        values (
-          ${storyId}, ${storyId}, 'draft',
-          (select coalesce(max(sort_order), -1) + 1 from catalog_stories),
-          ${JSON.stringify(content)}::jsonb, ${context.userId}, ${context.userId}
-        )
-        returning id
-      ), logged as (
-        insert into admin_audit_log (actor_user_id, target_user_id, action, details)
-        select ${context.userId}, null, 'catalog.draft.created',
-          jsonb_build_object('story_id', created.id)
-        from created
-        returning id
-      )
-      select id from created
-    `;
-    if (!inserted[0]) throw new Error("The new catalog story could not be saved.");
-    return { id: inserted[0].id };
+      if (!inserted[0]) throw new Error("The new catalog story could not be saved.");
+      return { id: inserted[0].id };
+    });
   });
 
 export const publishCatalogStory = createServerFn({ method: "POST" })

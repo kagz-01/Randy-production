@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   createCatalogMediaPreviewUrl,
   createCatalogMediaUploadUrl,
+  deleteCatalogMediaObject,
   promoteStagedCatalogMedia,
   verifyStagedCatalogMedia,
 } from "./catalog-storage.server.ts";
@@ -144,6 +145,30 @@ describe("private catalog storage", () => {
         "catalog/asset.webp",
         "image/webp",
         800,
+      );
+    });
+  });
+
+  it("allows retryable object cleanup when an earlier attempt already removed an object", async () => {
+    await withStorage(async (input, init) => {
+      const url = new URL(String(input));
+      assert.equal(url.pathname, "/storage/v1/object/randy-production-media-staging");
+      assert.equal(init?.method, "DELETE");
+      assert.deepEqual(JSON.parse(String(init?.body)), {
+        prefixes: ["catalog-staging/asset.webp"],
+      });
+      return jsonResponse({ message: "Object not found" }, 404);
+    }, async () => {
+      await deleteCatalogMediaObject(
+        "randy-production-media-staging",
+        "catalog-staging/asset.webp",
+      );
+    });
+
+    await withStorage(async () => jsonResponse({ message: "Storage unavailable" }, 503), async () => {
+      await assert.rejects(
+        deleteCatalogMediaObject("randy-production-media-staging", "catalog-staging/asset.webp"),
+        /Supabase Storage request failed \(503\)/,
       );
     });
   });
