@@ -1,11 +1,18 @@
 import { useMemo, type ReactNode } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { SiteNav } from "@/components/site/nav";
-import { SERVICES, type ServiceKey } from "@/data/catalog";
+import { SERVICES, WORK as STATIC_WORK, type ServiceKey } from "@/data/catalog";
 import { getPublishedCatalog } from "@/lib/server/catalog";
 
 export const Route = createFileRoute("/work")({
-  loader: () => getPublishedCatalog(),
+  loader: async () => {
+    try {
+      return await getPublishedCatalog();
+    } catch (error) {
+      console.error("[work] Published catalog unavailable; using the bundled portfolio.", error);
+      return STATIC_WORK;
+    }
+  },
   validateSearch: (search: Record<string, unknown>): { service?: ServiceKey; media?: "film" } => {
     const service = SERVICES.find(({ key }) => key === search.service)?.key;
     const media = search.media === "film" ? "film" : undefined;

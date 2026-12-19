@@ -11,9 +11,14 @@ import appCss from "../styles.css?url";
 const APP_NAME = "Randy Production";
 
 const fetchSessionUser = createServerFn({ method: "GET" }).handler(async () => {
-  const { getSessionUser } = await import("@/lib/auth/verify.server");
-  const u = await getSessionUser();
-  return u ? { id: u.id, email: u.email } : null;
+  try {
+    const { getSessionUser } = await import("@/lib/auth/verify.server");
+    const u = await getSessionUser();
+    return u ? { id: u.id, email: u.email } : null;
+  } catch (error) {
+    console.warn("[root] Session verification unavailable; continuing without a session.", error);
+    return null;
+  }
 });
 
 export const Route = createRootRoute({
