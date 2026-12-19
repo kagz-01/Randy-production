@@ -1,4 +1,4 @@
-commitimport type { Sql } from "./sql-adapter.ts";
+import type { Sql } from "./sql-adapter.ts";
 
 export async function catalogMediaAssetIsReferenced(
   sql: Sql,

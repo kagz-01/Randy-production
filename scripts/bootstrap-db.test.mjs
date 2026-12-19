@@ -302,3 +302,33 @@ test("catalog media migration tracks private uploads and public promotion idempo
     await db.close();
   }
 });
+
+test("homepage CMS migration creates singleton content and publish revisions", async () => {
+  const db = new PGlite();
+  await db.waitReady;
+  try {
+    await db.exec("create table profiles (user_id text primary key)");
+    await db.exec("insert into profiles (user_id) values ('editor')");
+    const migration = await readFile(join(migrationsDir, "0006_homepage_cms.sql"), "utf8");
+    await db.exec(migration);
+    await db.exec(migration);
+
+    await db.query(
+      `insert into homepage_content (id, draft_content, updated_by)
+       values (true, '{"heroTitle":"Draft"}'::jsonb, 'editor')`,
+    );
+    await assert.rejects(
+      db.query(
+        `insert into homepage_content (id, draft_content)
+         values (false, '{}'::jsonb)`,
+      ),
+      /check constraint/i,
+    );
+    await db.query(
+      `insert into homepage_content_revisions (content, action, actor_user_id)
+       values ('{"heroTitle":"Published"}'::jsonb, 'publish', 'editor')`,
+    );
+  } finally {
+    await db.close();
+  }
+});

@@ -13,6 +13,7 @@ import {
   Eye,
   FileText,
   LayoutDashboard,
+  MonitorCog,
   RefreshCw,
   UserPlus,
   UsersRound,
@@ -32,6 +33,7 @@ import { Button } from "@/components/ui/button";
 import { AccessManagementPanel } from "@/components/admin/access-management-panel";
 import { KnowledgeBaseTab } from "@/components/admin/knowledge-base-tab";
 import { StudioEventsPanel } from "@/components/admin/studio-events-panel";
+import { HomepageCms } from "@/components/admin/homepage-cms";
 import { Input } from "@/components/ui/input";
 import { summarizeCloseoutBrief } from "@/lib/closeout-brief";
 import { summarizeJobReadiness, type JobReadinessRow } from "@/lib/operations-readiness";
@@ -69,7 +71,7 @@ export const Route = createFileRoute("/admin/")({ component: AdminDashboard });
 
 type InviteStatus = "Invite sent" | "Waiting on docs" | "Ready to start" | "Expired" | "Revoked";
 type AdminTabKey =
-  "overview" | "people" | "finance" | "operations" | "public-updates" | "knowledge";
+  "overview" | "people" | "finance" | "operations" | "public-updates" | "knowledge" | "website";
 
 type TeamInvite = {
   id: string;
@@ -103,6 +105,7 @@ const TABS: { id: AdminTabKey; label: string; icon: LucideIcon }[] = [
   { id: "operations", label: "Production operations", icon: BriefcaseBusiness },
   { id: "public-updates", label: "Studio Updates", icon: Eye },
   { id: "knowledge", label: "Knowledge base", icon: BookOpen },
+  { id: "website", label: "Homepage", icon: MonitorCog },
 ];
 
 const currency = new Intl.NumberFormat("en-KE", {
@@ -653,6 +656,7 @@ function AdminDashboard() {
                 />
               ) : null}
               {activeTab === "knowledge" ? <KnowledgeBaseTab /> : null}
+              {activeTab === "website" ? <HomepageCms /> : null}
             </>
           )}
         </section>

@@ -148,7 +148,7 @@ function canManageAllCatalogMedia(access: AdminAccess) {
   return access.isOwner || access.roles.includes("admin");
 }
 
-async function findCatalogMediaAssets(
+export async function findCatalogMediaAssets(
   sql: Sql,
   assetIds: string[],
   userId: string,
@@ -255,7 +255,7 @@ async function removeCatalogMediaAsset(
   });
 }
 
-async function promoteDraftMedia(
+export async function promoteDraftMedia(
   sql: Sql,
   content: CatalogStoryContent,
   userId: string,

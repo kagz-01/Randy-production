@@ -8,6 +8,8 @@ import { buttonVariants } from "@/components/ui/button";
 import { PILLAR_LINE, SERVICES, WORK, type ServiceKey } from "@/data/catalog";
 import { catalogMediaUrl } from "@/data/catalog-media";
 import { getLivePulse } from "@/lib/server/studio";
+import { getPublishedHomepage } from "@/lib/server/homepage";
+import type { HomepageContent } from "@/lib/homepage-content";
 
 export const Route = createFileRoute("/")({ component: Home });
 
@@ -46,6 +48,21 @@ const STORY: readonly {
 ];
 
 function Home() {
+  const [homepage, setHomepage] = useState<HomepageContent | null>(null);
+  useEffect(() => {
+    let active = true;
+    getPublishedHomepage()
+      .then((content) => {
+        if (active) setHomepage(content);
+      })
+      .catch(() => {
+        if (active) setHomepage(null);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const featuredWork = WORK[0];
   const featuredFilm = WORK.flatMap((story) =>
     story.videos.filter((video) => video.kind === "film").map((video) => ({ story, video })),
@@ -62,6 +79,17 @@ function Home() {
   const scale = useTransform(scrollYProgress, [0, 1], [1, 1.08]);
   const [pulseId, setPulseId] = useState<string | null>(null);
   const [pulseLoadError, setPulseLoadError] = useState(false);
+  const heroEyebrow = homepage?.heroEyebrow ?? PILLAR_LINE;
+  const heroWebmUrl = homepage?.heroWebm ?? HERO_WEBM_URL;
+  const heroMp4Url = homepage?.heroMp4 ?? HERO_MP4_URL;
+  const heroPosterUrl = homepage?.heroPoster ?? HERO_POSTER_URL;
+  const storySteps = homepage?.steps.map((step, index) => ({
+    step: String(index + 1).padStart(2, "0"),
+    moment: step.moment,
+    title: step.title,
+    body: step.body,
+    services: step.services,
+  })) ?? STORY;
 
   useEffect(() => {
     const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -106,19 +134,19 @@ function Home() {
         >
           <video
             ref={heroVideoRef}
-            key={HERO_WEBM_URL}
+            key={heroWebmUrl}
             className="size-full object-cover object-[92%_center] ken-burn md:object-center"
             autoPlay={!prefersReducedMotion}
             muted
             loop
             playsInline
             preload="metadata"
-            poster={HERO_POSTER_URL}
+            poster={heroPosterUrl}
             aria-hidden="true"
             tabIndex={-1}
           >
-            <source src={HERO_WEBM_URL} type="video/webm" />
-            <source src={HERO_MP4_URL} type="video/mp4" />
+            <source src={heroWebmUrl} type="video/webm" />
+            <source src={heroMp4Url} type="video/mp4" />
           </video>
           <div className="absolute inset-0 bg-linear-to-t from-void via-void/75 to-void/60" />
           <div className="absolute inset-0 bg-linear-to-r from-void/90 via-void/35 to-transparent" />
@@ -128,29 +156,28 @@ function Home() {
           style={prefersReducedMotion ? undefined : { opacity }}
           className="shell relative z-10 flex min-h-130 flex-col justify-end pb-8 md:h-full md:min-h-0 md:pb-14 lg:pb-16"
         >
-          <p className="reveal eyebrow mb-3 md:mb-4">{PILLAR_LINE}</p>
+          <p className="reveal eyebrow mb-3 md:mb-4">{heroEyebrow}</p>
           <h1 className="hero-title max-w-[10.5ch] sm:max-w-[12ch] md:max-w-[13ch]">
             <span className="block bg-linear-to-b from-paper via-paper to-[#9e998f] bg-clip-text text-transparent drop-shadow-[0_10px_30px_rgba(0,0,0,0.42)]">
-              We build the moments people remember.
+              {homepage?.heroTitle ?? "We build the moments people remember."}
             </span>
           </h1>
           <p className="mt-4 max-w-xl text-[1rem] leading-relaxed text-paper/80 md:text-[1.2rem] md:leading-relaxed">
-            From weddings and live events to launches and brand films, one team plans the
-            production, builds the room and captures what matters.
+            {homepage?.heroDescription ?? "From weddings and live events to launches and brand films, one team plans the production, builds the room and captures what matters."}
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-3 md:mt-8">
             <Link
               to="/quote"
               className={`${buttonVariants({ variant: "primary", size: "lg" })} cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2`}
             >
-              Start your quote
+              {homepage?.heroPrimaryLabel ?? "Start your quote"}
               <ArrowRight className="size-4" aria-hidden />
             </Link>
             <a
               href="#film-story"
               className={`${buttonVariants({ variant: "line", size: "lg" })} cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2`}
             >
-              Watch a film
+              {homepage?.heroSecondaryLabel ?? "Watch a film"}
             </a>
           </div>
           <a
@@ -163,7 +190,7 @@ function Home() {
         </motion.div>
       </section>
 
-      <StatsTicker />
+      <StatsTicker items={homepage?.ticker} />
 
       {featuredFilm ? (
         <section
@@ -282,22 +309,21 @@ function Home() {
         <div className="shell">
           <div className="grid gap-5 md:grid-cols-[1fr_0.8fr] md:items-end md:gap-12">
             <div>
-              <p className="eyebrow text-blue-2">How the work comes together</p>
+              <p className="eyebrow text-blue-2">{homepage?.storyEyebrow ?? "How the work comes together"}</p>
               <h2
                 id="service-story-heading"
                 className="mt-3 max-w-[13ch] font-serif text-4xl tracking-tighter text-paper md:text-6xl"
               >
-                One brief. Three moments.
+                {homepage?.storyTitle ?? "One brief. Three moments."}
               </h2>
             </div>
             <p className="max-w-xl text-base leading-relaxed text-mist md:text-lg">
-              We connect creative direction, event production and film around what your project
-              needs—so the idea, the room and the story feel like parts of the same experience.
+              {homepage?.storyDescription ?? "We connect creative direction, event production and film around what your project needs—so the idea, the room and the story feel like parts of the same experience."}
             </p>
           </div>
 
           <ol className="mt-8 border-y border-paper/10">
-            {STORY.map((step) => (
+            {storySteps.map((step) => (
               <li
                 key={step.step}
                 className="grid gap-4 border-b border-paper/10 py-6 last:border-b-0 md:grid-cols-[5.5rem_minmax(0,1.05fr)_minmax(0,1fr)] md:gap-8 md:py-8"
@@ -415,21 +441,21 @@ function Home() {
         <div className="shell py-12 text-center md:py-16">
           <Reveal>
             <h2 className="mx-auto max-w-4xl font-serif text-4xl text-paper md:text-5xl lg:text-6xl">
-              Let’s make your next one unforgettable.
+              {homepage?.closingTitle ?? "Let’s make your next one unforgettable."}
             </h2>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               <Link
                 to="/quote"
                 className={`${buttonVariants({ variant: "primary", size: "lg" })} cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2`}
               >
-                Start your quote
+                {homepage?.closingPrimaryLabel ?? "Start your quote"}
                 <ArrowRight className="size-4" aria-hidden />
               </Link>
               <Link
                 to="/work"
                 className={`${buttonVariants({ variant: "line", size: "lg" })} cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2`}
               >
-                Browse the work
+                {homepage?.closingSecondaryLabel ?? "Browse the work"}
               </Link>
             </div>
           </Reveal>
@@ -481,7 +507,7 @@ function ServiceLink({ service }: { service: (typeof SERVICES)[number] }) {
   );
 }
 
-function StatsTicker() {
+function StatsTicker({ items: homepageItems }: { items?: { value: string; label: string }[] }) {
   const [tickerPaused, setTickerPaused] = useState(false);
   const portfolioFacts = [
     {
@@ -513,12 +539,19 @@ function StatsTicker() {
       suffix: "",
     },
   ];
-  const items = [...portfolioFacts, ...portfolioFacts];
+  const items = homepageItems
+    ? homepageItems.map((item) => ({
+        value: item.value,
+        label: item.label,
+        suffix: "",
+      }))
+    : portfolioFacts;
+  const repeatedItems = [...items, ...items];
 
   return (
     <div className="relative overflow-hidden border-y border-paper/10 bg-ink/80 py-4 backdrop-blur-sm md:py-5">
       <ul className="sr-only">
-        {portfolioFacts.map((fact) => (
+        {items.map((fact) => (
           <li key={fact.label}>
             {fact.value} {fact.label}
           </li>
@@ -530,7 +563,7 @@ function StatsTicker() {
             aria-hidden="true"
             className={`ticker-track flex w-max gap-8 pr-8 md:gap-16 md:pr-16${tickerPaused ? " ticker-paused" : ""}`}
           >
-            {items.map((fact, index) => (
+            {repeatedItems.map((fact, index) => (
               <div
                 key={`${fact.label}-${index}`}
                 className="flex items-baseline gap-2 whitespace-nowrap md:gap-3"

@@ -133,8 +133,13 @@ serialize on media-asset rows, and assets referenced by current story content
 or revision history cannot be removed. The Media Library lets authorized
 editors remove unused uploads and retry interrupted storage cleanup.
 
-Still required before Phase 2 is complete: provision the private
-`randy-production-media-staging` bucket in Supabase and verify the live upload
-and promotion flow against that project. Do not test against production media
-until the intended bucket and credentials are configured. Homepage content
-remains in Phase 3.
+Phase 3 homepage CMS is also in place. The Admin Homepage tab manages hero
+copy and media, trust-strip values, the three-step story journey, and closing
+CTA copy. Homepage drafts and explicit publication are server-guarded and
+stored separately, with published revisions.
+
+Live verification remains: provision the private
+`randy-production-media-staging` bucket in Supabase and verify private upload,
+preview, promotion, and cleanup against the intended project. Do not test
+against production storage until the required bucket and server-side secret
+are configured.
