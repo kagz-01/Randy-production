@@ -83,19 +83,25 @@ export function SignInButtons() {
  */
 export function UserButton({
   to = "/studio/profile",
+  label,
 }: {
-  to?: "/portal" | "/portal/profile" | "/studio/profile";
+  to?: "/portal" | "/portal/profile" | "/studio" | "/studio/profile" | "/admin";
+  label?: string;
 }) {
   const user = useCurrentUser();
   if (!user) return null;
+  const identity = (user.displayName?.trim() || user.primaryEmail?.trim() || "R")
+    .replace(/^./u, (character) => character.toUpperCase());
+  const initial = identity.slice(0, 1).toUpperCase();
+  const accessibleLabel = label ?? "Open Randy Production profile";
   return (
     <Link
       to={to}
-      aria-label="Open Randy Production profile"
-      title="Randy Production profile"
+      aria-label={accessibleLabel}
+      title={accessibleLabel}
       className="grid size-11 place-items-center rounded-full border border-paper/15 bg-paper/6 text-sm font-semibold text-paper outline-offset-2 transition-colors hover:bg-paper/10 focus-visible:outline-2 focus-visible:outline-blue-2"
     >
-      <span aria-hidden="true">R</span>
+      <span aria-hidden="true">{initial}</span>
     </Link>
   );
 }

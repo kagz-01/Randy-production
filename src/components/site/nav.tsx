@@ -3,8 +3,7 @@ import { Menu, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { SignOutButton, UserButton } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
-import { getLivePulse, getMe, getMyAdminAccess } from "@/lib/server/studio";
-import { hasAdminPermission } from "@/lib/admin-access";
+import { getMe } from "@/lib/server/studio";
 import { getWorkspaceNavigation } from "@/lib/workspace-navigation";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -33,9 +32,7 @@ const PUBLIC_LINK_SECTIONS = [
 export function SiteNav() {
   const [open, setOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
-  const [pulse, setPulse] = useState<{ id: string } | null>(null);
   const [role, setRole] = useState<string | null>(null);
-  const [canManageContent, setCanManageContent] = useState(false);
   const { user, isPending } = useCurrentUserState();
   const userId = user?.id;
   const pathname = useLocation({ select: (location) => location.pathname });
@@ -56,24 +53,20 @@ export function SiteNav() {
   useEffect(() => {
     if (!userId) {
       setRole(null);
-      setCanManageContent(false);
       return;
     }
 
     let active = true;
     setRole(null);
-    setCanManageContent(false);
-    Promise.all([getMe(), getMyAdminAccess()])
-      .then(([profile, access]) => {
+    getMe()
+      .then((profile) => {
         if (!active) return;
         setRole(profile.role);
-        setCanManageContent(hasAdminPermission(access, "content.read"));
       })
       .catch((error) => {
         console.error("[site-nav] Could not verify workspace role", error);
         if (active) {
           setRole(null);
-          setCanManageContent(false);
         }
       });
 
@@ -81,24 +74,6 @@ export function SiteNav() {
       active = false;
     };
   }, [userId]);
-
-  useEffect(() => {
-    if (isWorkspace) {
-      setPulse(null);
-      return;
-    }
-    let on = true;
-    getLivePulse()
-      .then((r) => {
-        if (on) setPulse(r ? { id: r.id } : null);
-      })
-      .catch(() => {
-        if (on) setPulse(null);
-      });
-    return () => {
-      on = false;
-    };
-  }, [isWorkspace]);
 
   useEffect(() => {
     setOpen(false);
@@ -134,11 +109,6 @@ export function SiteNav() {
           <span className="hidden text-[10px] font-medium uppercase tracking-[0.28em] text-paper/85 sm:block">
             Randy Production
           </span>
-          {import.meta.env.VITE_RANDY_PREVIEW_FIXTURES === "true" ? (
-            <span className="rounded-full border border-amber-200/25 bg-amber-200/10 px-2.5 py-1 text-[9px] font-semibold uppercase tracking-[0.12em] text-amber-100">
-              Fixture data
-            </span>
-          ) : null}
         </Link>
 
         {!isWorkspace ? (
@@ -157,31 +127,10 @@ export function SiteNav() {
                 {l.label}
               </Link>
             ))}
-            {pulse ? (
-              <Link
-                to="/live/$projectId"
-                params={{ projectId: pulse.id }}
-                className="rounded-full px-3 py-2.5 text-[10px] font-medium uppercase tracking-[0.18em] text-mist transition-all duration-200 hover:bg-paper/4 hover:text-paper"
-                activeProps={{
-                  className:
-                    "bg-paper/[0.045] text-paper shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]",
-                }}
-              >
-                Pulse
-              </Link>
-            ) : null}
           </nav>
         ) : null}
 
         <div className="flex items-center gap-2">
-          {canManageContent && pathname !== "/admin/catalog" ? (
-            <Link
-              to="/admin/catalog"
-              className="inline-flex min-h-11 items-center rounded-md px-3 text-xs font-medium text-paper/80 transition-colors hover:bg-paper/5 hover:text-paper"
-            >
-              Catalog &amp; media
-            </Link>
-          ) : null}
           {isAdmin && isAdminWorkspace ? (
             <Link
               to="/studio"
@@ -202,22 +151,10 @@ export function SiteNav() {
             <div className="size-9 animate-pulse rounded-md bg-paper/10" />
           ) : user ? (
             <>
-              {!isWorkspace ? (
-                user.isDevFallback || role !== null ? (
-                  <Link
-                    to={workspaceNavigation.workspacePath}
-                    aria-label={`Open ${workspaceNavigation.workspaceLabel}`}
-                    className="inline-flex"
-                  >
-                    <Button variant="ghost" size="sm" className="min-h-11 px-2.5 text-xs sm:px-3">
-                      <span className="sm:hidden">Dashboard</span>
-                      <span className="hidden sm:inline">{workspaceNavigation.workspaceLabel}</span>
-                    </Button>
-                  </Link>
-                ) : null
-              ) : null}
-              <UserButton to={workspaceNavigation.profilePath} />
-              <SignOutButton className="hidden min-h-11 sm:inline-flex" />
+              <UserButton
+                to={workspaceNavigation.workspacePath}
+                label={`Open ${workspaceNavigation.workspaceLabel}`}
+              />
             </>
           ) : (
             <Link to="/login">
@@ -276,29 +213,6 @@ export function SiteNav() {
                   </section>
                 ))}
               </>
-            ) : null}
-            {!isWorkspace && pulse ? (
-              <Link
-                to="/live/$projectId"
-                params={{ projectId: pulse.id }}
-                onClick={() => setOpen(false)}
-                className="flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-sm text-paper/80 transition-colors hover:bg-paper/6 hover:text-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2"
-              >
-                Pulse
-                <span aria-hidden className="text-mist/60">
-                  →
-                </span>
-              </Link>
-            ) : null}
-            {canManageContent && pathname !== "/admin/catalog" ? (
-              <Link
-                to="/admin/catalog"
-                onClick={() => setOpen(false)}
-                className="flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-sm text-paper/80 transition-colors hover:bg-paper/6 hover:text-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2"
-              >
-                Catalog &amp; media
-                <span aria-hidden className="text-mist/60">→</span>
-              </Link>
             ) : null}
             {isStudio ? (
               <>
