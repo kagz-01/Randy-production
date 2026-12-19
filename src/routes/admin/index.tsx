@@ -14,6 +14,7 @@ import {
   FileText,
   LayoutDashboard,
   MonitorCog,
+  Inbox,
   RefreshCw,
   UserPlus,
   UsersRound,
@@ -34,6 +35,7 @@ import { AccessManagementPanel } from "@/components/admin/access-management-pane
 import { KnowledgeBaseTab } from "@/components/admin/knowledge-base-tab";
 import { StudioEventsPanel } from "@/components/admin/studio-events-panel";
 import { HomepageCms } from "@/components/admin/homepage-cms";
+import { PublicEnquiriesPanel } from "@/components/admin/public-enquiries-panel";
 import { Input } from "@/components/ui/input";
 import { summarizeCloseoutBrief } from "@/lib/closeout-brief";
 import { summarizeJobReadiness, type JobReadinessRow } from "@/lib/operations-readiness";
@@ -71,7 +73,7 @@ export const Route = createFileRoute("/admin/")({ component: AdminDashboard });
 
 type InviteStatus = "Invite sent" | "Waiting on docs" | "Ready to start" | "Expired" | "Revoked";
 type AdminTabKey =
-  "overview" | "people" | "finance" | "operations" | "public-updates" | "knowledge" | "website";
+  "overview" | "enquiries" | "people" | "finance" | "operations" | "public-updates" | "knowledge" | "website";
 
 type TeamInvite = {
   id: string;
@@ -100,6 +102,7 @@ type AdminMetrics = {
 
 const TABS: { id: AdminTabKey; label: string; icon: LucideIcon }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
+  { id: "enquiries", label: "Event enquiries", icon: Inbox },
   { id: "people", label: "People & access", icon: UsersRound },
   { id: "finance", label: "Finance & receipts", icon: Banknote },
   { id: "operations", label: "Production operations", icon: BriefcaseBusiness },
@@ -478,6 +481,8 @@ function AdminDashboard() {
           <p className="mt-2 text-sm text-mist">
             {activeTab === "overview"
               ? "A live view of team, production, and money."
+              : activeTab === "enquiries"
+                ? "Review anonymous event enquiries, confirm availability, and prepare client project handoff."
               : activeTab === "people"
                 ? "Manage the roster, invitations, and onboarding."
                 : activeTab === "finance"
@@ -618,6 +623,7 @@ function AdminDashboard() {
                   onOpenOperations={() => setActiveTab("operations")}
                 />
               ) : null}
+              {activeTab === "enquiries" ? <PublicEnquiriesPanel /> : null}
               {activeTab === "people" ? (
                 <PeopleTab
                   crew={crew}

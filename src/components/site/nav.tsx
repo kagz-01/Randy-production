@@ -12,7 +12,7 @@ const LINKS = [
   { to: "/", label: "Home" },
   { to: "/work", label: "Our Work" },
   { to: "/transparency", label: "Studio Updates" },
-  { to: "/quote", label: "Get a Quote" },
+  { to: "/quote", label: "Discuss an Event" },
   { to: "/match", label: "Help Me Choose" },
   { to: "/look", label: "Plan Your Event" },
 ];

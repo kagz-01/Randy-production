@@ -33,6 +33,7 @@ test("schema.sql bootstraps the complete database idempotently", async () => {
       "catalog_seed_state",
       "catalog_story_revisions",
       "catalog_media_assets",
+      "public_enquiries",
       "jobs",
       "quotes",
       "invoices",
@@ -327,6 +328,55 @@ test("homepage CMS migration creates singleton content and publish revisions", a
     await db.query(
       `insert into homepage_content_revisions (content, action, actor_user_id)
        values ('{"heroTitle":"Published"}'::jsonb, 'publish', 'editor')`,
+    );
+  } finally {
+    await db.close();
+  }
+});
+
+test("public enquiry migration supports enquiry and proposal handoff states", async () => {
+  const db = new PGlite();
+  await db.waitReady;
+  try {
+    await db.exec("create table profiles (user_id text primary key)");
+    await db.exec("create table jobs (id text primary key)");
+    await db.exec("create table quotes (id text primary key)");
+    await db.exec("insert into profiles (user_id) values ('staff-user')");
+    const migration = await readFile(join(migrationsDir, "0007_public_enquiries.sql"), "utf8");
+    await db.exec(migration);
+    await db.exec(migration);
+
+    await db.query(
+      `insert into public_enquiries
+       (id, client_name, email, event_type, guests, tier, venue_type, services,
+        estimated_amount, breakdown)
+       values (
+        'enq_test', 'Nia Client', 'nia@example.com', 'wedding', 150, 'floor',
+        'hall', 'stage,sound,decor', 350000, '[{"label":"Production","amount":350000}]'::jsonb
+       )`,
+    );
+    await db.query(
+      `update public_enquiries
+       set status = 'availability_confirmed',
+           reviewed_by = 'staff-user',
+           availability_confirmed_at = now()
+       where id = 'enq_test'`,
+    );
+    const enquiry = await db.query(
+      `select status, email, availability_confirmed_at
+       from public_enquiries where id = 'enq_test'`,
+    );
+    assert.equal(enquiry.rows[0].status, "availability_confirmed");
+    assert.equal(enquiry.rows[0].email, "nia@example.com");
+    assert.ok(enquiry.rows[0].availability_confirmed_at);
+
+    await assert.rejects(
+      db.query(
+        `insert into public_enquiries
+         (id, client_name, event_type, guests, tier, venue_type, services, estimated_amount)
+         values ('enq_invalid', 'Missing Contact', 'wedding', 150, 'floor', 'hall', 'stage', 350000)`,
+      ),
+      /check constraint/i,
     );
   } finally {
     await db.close();

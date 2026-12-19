@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { eventLabel } from "@/data/catalog";
 import { RedirectToSignIn } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
-import { getMe, listMyJobs, type JobRow } from "@/lib/server/studio";
+import { claimMyPublicEnquiries, getMe, listMyJobs, type JobRow } from "@/lib/server/studio";
 import { cn, formatMoney } from "@/lib/utils";
 
 export const Route = createFileRoute("/portal/")({ component: PortalHome });
@@ -65,6 +65,7 @@ function PortalHome() {
     setLoading(true);
     setLoadError(null);
     try {
+      if (!isPresentationPreview) await claimMyPublicEnquiries();
       const rows = await listMyJobs();
       setJobs(rows);
     } catch (error) {
@@ -73,7 +74,7 @@ function PortalHome() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [isPresentationPreview]);
 
   useEffect(() => {
     if (userId && (role === "client" || isPresentationPreview)) void loadJobs();

@@ -395,7 +395,7 @@ function MatchPage() {
                     className="mt-6 block"
                   >
                     <Button className="min-h-12 w-full">
-                      Price this package in Get a Quote
+                      Discuss this package
                       <ArrowRight className="size-4" aria-hidden />
                     </Button>
                   </Link>
@@ -416,7 +416,7 @@ function MatchPage() {
                     a starting package. It does not price or submit anything.
                   </p>
                   <p className="mt-6 border-t border-paper/10 pt-5 text-xs leading-relaxed text-mist">
-                    When you are ready, continue to Get a Quote to review the scope, see the
+                    When you are ready, continue to Discuss an Event to review the scope, see the
                     estimate and send your brief to the production team.
                   </p>
                 </>

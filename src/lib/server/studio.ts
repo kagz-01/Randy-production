@@ -20,7 +20,14 @@ import {
   type StudioEventRow,
 } from "@/lib/studio-events";
 import { confirmInvoicePayment, getPaymentProviderStatus } from "@/lib/payments/provider";
-import type { ServiceKey, VenueType } from "@/data/catalog";
+import {
+  ADDONS,
+  EVENT_TYPES,
+  TIERS,
+  VENUE_TYPES,
+  type ServiceKey,
+  type VenueType,
+} from "@/data/catalog";
 import { z } from "zod";
 
 export type JobRow = {
@@ -115,6 +122,57 @@ export type QuoteRow = {
   breakdown: string;
   status: string;
 };
+
+export type PublicEnquiryRow = {
+  id: string;
+  client_name: string;
+  email: string | null;
+  phone: string | null;
+  event_type: string;
+  guests: number;
+  tier: string;
+  venue_type: string;
+  services: string;
+  venue: string | null;
+  event_date: string | null;
+  title: string | null;
+  message: string | null;
+  estimated_amount: number;
+  breakdown: { label: string; amount: number }[];
+  status:
+    | "new"
+    | "reviewed"
+    | "availability_confirmed"
+    | "quote_ready"
+    | "cancelled"
+    | "archived";
+  owner_user_id: string | null;
+  job_id: string | null;
+  quote_id: string | null;
+  staff_notes: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
+  availability_confirmed_at: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+type PublicEnquiryDbRow = Omit<PublicEnquiryRow, "breakdown"> & {
+  breakdown: unknown;
+};
+
+function parsePublicEnquiryBreakdown(value: unknown): PublicEnquiryRow["breakdown"] {
+  const parsed = typeof value === "string" ? JSON.parse(value) : value;
+  if (!Array.isArray(parsed)) return [];
+  return parsed.flatMap((line) =>
+    typeof line === "object" &&
+    line !== null &&
+    typeof (line as { label?: unknown }).label === "string" &&
+    typeof (line as { amount?: unknown }).amount === "number"
+      ? [{ label: (line as { label: string }).label, amount: (line as { amount: number }).amount }]
+      : [],
+  );
+}
 
 export type DraftRow = {
   id: string;
@@ -2143,6 +2201,214 @@ export const listOnlineStudioStaff = createServerFn({ method: "GET" })
     `;
   });
 
+const publicEnquiryInputSchema = z.object({
+  clientName: z.string().trim().min(1).max(200),
+  email: z.union([z.string().trim().email().max(320), z.literal("")]).optional(),
+  phone: z.string().trim().max(40).optional(),
+  eventType: z.enum(EVENT_TYPES.map((event) => event.key) as [string, ...string[]]),
+  guests: z.number().int().positive().max(100000),
+  tier: z.enum(TIERS.map((tier) => tier.key) as [string, ...string[]]),
+  venueType: z.enum(VENUE_TYPES.map((venue) => venue.key) as [string, ...string[]]),
+  services: z.array(z.enum(ADDONS.map((service) => service.key) as [string, ...string[]])).min(1).max(ADDONS.length),
+  venue: z.string().trim().max(240).optional(),
+  date: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]).optional(),
+  title: z.string().trim().max(200).optional(),
+  message: z.string().trim().max(4000).optional(),
+  website: z.string().trim().max(200).optional(),
+}).strict().refine(
+  (value) => !value.website && (Boolean(value.email?.trim()) || Boolean(value.phone?.trim())),
+  { message: "Add an email address or phone number so the production team can respond." },
+);
+
+const publicEnquiryStatusSchema = z.object({
+  enquiryId: z.string().trim().min(1).max(120),
+  status: z.enum(["new", "reviewed", "availability_confirmed", "cancelled", "archived"]),
+  staffNotes: z.string().trim().max(4000).optional(),
+}).strict();
+
+export const submitPublicEnquiry = createServerFn({ method: "POST" })
+  .validator((input: unknown) => publicEnquiryInputSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { assertSameSiteRequest } = await import("@/lib/auth/isolation.server");
+    assertSameSiteRequest();
+    const sql = await getSql();
+    const priced = priceQuote({
+      eventType: data.eventType as QuoteInput["eventType"],
+      guests: data.guests,
+      tier: data.tier as QuoteInput["tier"],
+      venueType: data.venueType as VenueType,
+      services: data.services as ServiceKey[],
+    });
+    const id = `enq_${crypto.randomUUID()}`;
+    if (data.email?.trim()) {
+      const recent = await sql<{ count: number }>`
+        select count(*)::integer as count
+        from public_enquiries
+        where lower(email) = lower(${data.email.trim()})
+          and created_at > now() - interval '10 minutes'
+      `;
+      if ((recent[0]?.count ?? 0) >= 3) {
+        throw new Error("Please wait a few minutes before sending another enquiry.");
+      }
+    }
+    if (data.phone?.trim()) {
+      const recent = await sql<{ count: number }>`
+        select count(*)::integer as count
+        from public_enquiries
+        where phone = ${data.phone.trim()}
+          and created_at > now() - interval '10 minutes'
+      `;
+      if ((recent[0]?.count ?? 0) >= 3) {
+        throw new Error("Please wait a few minutes before sending another enquiry.");
+      }
+    }
+    await sql`
+      insert into public_enquiries (
+        id, client_name, email, phone, event_type, guests, tier, venue_type,
+        services, venue, event_date, title, message, estimated_amount, breakdown
+      )
+      values (
+        ${id}, ${data.clientName}, ${data.email?.trim() || null}, ${data.phone?.trim() || null},
+        ${data.eventType}, ${data.guests}, ${data.tier}, ${data.venueType},
+        ${data.services.join(",")}, ${data.venue?.trim() || null},
+        ${data.date?.trim() || null}, ${data.title?.trim() || null},
+        ${data.message?.trim() || null}, ${priced.amount}, ${JSON.stringify(priced.lines)}::jsonb
+      )
+    `;
+    return { reference: id, estimatedAmount: priced.amount };
+  });
+
+export const listPublicEnquiries = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    await requireStaff(context.userId);
+    const sql = await getSql();
+    const rows = await sql<PublicEnquiryDbRow>`
+      select id, client_name, email, phone, event_type, guests, tier, venue_type,
+        services, venue, event_date::text as event_date, title, message,
+        estimated_amount, breakdown, status, owner_user_id, job_id, quote_id,
+        staff_notes, reviewed_by, reviewed_at::text as reviewed_at,
+        availability_confirmed_at::text as availability_confirmed_at,
+        created_at::text as created_at, updated_at::text as updated_at
+      from public_enquiries
+      where status <> 'archived'
+      order by
+        case status
+          when 'new' then 0
+          when 'reviewed' then 1
+          when 'availability_confirmed' then 2
+          when 'quote_ready' then 3
+          when 'cancelled' then 4
+          else 5
+        end,
+        created_at desc
+    `;
+    return rows.map((row) => ({
+      ...row,
+      breakdown: parsePublicEnquiryBreakdown(row.breakdown),
+    }));
+  });
+
+export const updatePublicEnquiryStatus = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => publicEnquiryStatusSchema.parse(input))
+  .handler(async ({ context, data }) => {
+    await requireStaff(context.userId);
+    const sql = await getSql();
+    const rows = await sql<{ id: string }>`
+      update public_enquiries
+      set status = ${data.status},
+          staff_notes = coalesce(${data.staffNotes?.trim() || null}, staff_notes),
+          reviewed_by = ${context.userId},
+          reviewed_at = coalesce(reviewed_at, now()),
+          availability_confirmed_at =
+            case when ${data.status} = 'availability_confirmed' then now() else availability_confirmed_at end,
+          updated_at = now()
+      where id = ${data.enquiryId}
+        and status not in ('quote_ready', 'archived')
+      returning id
+    `;
+    if (!rows[0]) throw new Error("This enquiry is no longer available for review.");
+    return { ok: true as const };
+  });
+
+export const claimMyPublicEnquiries = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    await ensureProfile(context.userId);
+    const sql = await getSql();
+    const identities = await sql<{ email: string; "emailVerified": boolean }>`
+      select email, "emailVerified" from "user" where id = ${context.userId}
+    `;
+    const identity = identities[0];
+    if (!identity?.emailVerified) return { quoteIds: [] as string[] };
+
+    const enquiries = await sql<PublicEnquiryDbRow>`
+      select id, client_name, email, phone, event_type, guests, tier, venue_type,
+        services, venue, event_date::text as event_date, title, message,
+        estimated_amount, breakdown, status, owner_user_id, job_id, quote_id
+      from public_enquiries
+      where status = 'availability_confirmed'
+        and lower(email) = lower(${identity.email})
+        and quote_id is null
+      order by created_at desc
+      limit 20
+    `;
+
+    const quoteIds: string[] = [];
+    for (const enquiry of enquiries) {
+      const result = await sql.transaction(async (transaction) => {
+        const locked = await transaction<PublicEnquiryDbRow>`
+          select id, client_name, email, phone, event_type, guests, tier, venue_type,
+            services, venue, event_date::text as event_date, title, message,
+            estimated_amount, breakdown, status, owner_user_id, job_id, quote_id
+          from public_enquiries
+          where id = ${enquiry.id} and status = 'availability_confirmed' and quote_id is null
+          for update
+        `;
+        if (!locked[0]) return null;
+        const row = locked[0];
+        const jobId = `job_${crypto.randomUUID().slice(0, 8)}`;
+        const quoteId = `q_${crypto.randomUUID()}`;
+        await transaction`
+          insert into jobs (
+            id, owner_user_id, title, client_name, service, event_type, guests, tier,
+            status, venue, event_date, ballpark, notes, is_showcase
+          )
+          values (
+            ${jobId}, ${context.userId}, ${row.title || "Confirmed production"},
+            ${row.client_name}, ${row.services.split(",")[0] || "stage"},
+            ${row.event_type}, ${row.guests}, ${row.tier}, 'quoted',
+            ${row.venue}, ${row.event_date}, ${row.estimated_amount},
+            ${row.message || "Created from availability-confirmed public enquiry."},
+            false
+          )
+        `;
+        await transaction`
+          insert into quotes (
+            id, user_id, job_id, event_type, guests, tier, venue_type,
+            services, amount, breakdown, status
+          )
+          values (
+            ${quoteId}, ${context.userId}, ${jobId}, ${row.event_type}, ${row.guests},
+            ${row.tier}, ${row.venue_type}, ${row.services}, ${row.estimated_amount},
+            ${JSON.stringify(parsePublicEnquiryBreakdown(row.breakdown))}::jsonb, 'ready'
+          )
+        `;
+        await transaction`
+          update public_enquiries
+          set status = 'quote_ready', owner_user_id = ${context.userId},
+              job_id = ${jobId}, quote_id = ${quoteId},
+              updated_at = now()
+          where id = ${row.id}
+        `;
+        return quoteId;
+      });
+      if (result) quoteIds.push(result);
+    }
+    return { quoteIds };
+  });
+
 export const saveQuote = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(
@@ -2879,7 +3145,7 @@ export const matchMood = createServerFn({ method: "POST" })
   });
 
 export const refineQuote = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
+  .middleware([optionalAuthMiddleware])
   .validator((input: QuoteInput & { notes?: string }) => input)
   .handler(async ({ context, data }) => {
     const priced = priceQuote(data);
@@ -2892,7 +3158,7 @@ export const refineQuote = createServerFn({ method: "POST" })
         ai: false,
       };
     }
-    if (!spendAiBudget(context.userId)) {
+    if (!spendAiBudget(context.userId ?? "public-anonymous")) {
       return {
         ok: true as const,
         amount: priced.amount,

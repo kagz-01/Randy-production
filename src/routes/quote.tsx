@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowDown, ArrowRight, Check, ClipboardList, MapPin, Sparkles } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { toast } from "sonner";
@@ -22,7 +22,7 @@ import {
   isValidEventDate,
   parseEventPlanHandoff,
 } from "@/lib/event-plan";
-import { refineQuote, saveQuote } from "@/lib/server/studio";
+import { refineQuote, submitPublicEnquiry } from "@/lib/server/studio";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { cn, formatMoney } from "@/lib/utils";
 
@@ -55,7 +55,6 @@ type QuoteDraft = {
 };
 
 const QUOTE_DRAFT_STORAGE_KEY = "randy-production:quote-draft";
-const QUOTE_DRAFT_TTL_MS = 30 * 60 * 1000;
 
 export const Route = createFileRoute("/quote")({
   validateSearch: (search: Record<string, unknown>): QuoteSearch => {
@@ -201,9 +200,8 @@ function parseQuoteDraft(serialized: string): QuoteDraft | null {
 }
 
 function QuotePage() {
-  const nav = useNavigate();
   const search = Route.useSearch();
-  const { user, isPending } = useCurrentUserState();
+  const { isPending } = useCurrentUserState();
   const initialEventType = search.eventType ?? "wedding";
   const initialEventGroup = EVENT_GROUPS.find((group) => group.events.includes(initialEventType));
   const initialServices: ServiceKey[] = search.services
@@ -232,6 +230,8 @@ function QuotePage() {
   const [draftRestored, setDraftRestored] = useState(false);
   const [draftRestoreError, setDraftRestoreError] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [submittedReference, setSubmittedReference] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   useEffect(() => {
     if (search.plannerHandoff === "1") return;
@@ -368,46 +368,21 @@ function QuotePage() {
   }
 
   async function lockQuote() {
+    setSubmitError(null);
     if (!contactReady) {
-      toast.error("Add the organiser’s name and at least one contact method to continue.");
+      const message = "Add the organiser’s name and at least one contact method to continue.";
+      setSubmitError(message);
+      toast.error(message);
       document.getElementById("client-details")?.scrollIntoView({ behavior: "smooth" });
       return;
     }
-    if (!user) {
-      try {
-        const draft: QuoteDraft = {
-          eventType,
-          guests,
-          tier,
-          venueType,
-          services,
-          venue,
-          date,
-          title,
-          clientName,
-          email,
-          phone,
-          message,
-        };
-        window.localStorage.setItem(
-          QUOTE_DRAFT_STORAGE_KEY,
-          JSON.stringify({ ...draft, expiresAt: Date.now() + QUOTE_DRAFT_TTL_MS }),
-        );
-      } catch (error) {
-        console.error("[quote-builder] Could not preserve the quote before sign-in", error);
-        toast.error(
-          "We couldn’t preserve this quote. Download the estimate summary before signing in.",
-        );
-        return;
-      }
-      nav({ to: "/login" });
-      return;
-    }
-
     setBusy(true);
     try {
-      const result = await saveQuote({
+      const result = await submitPublicEnquiry({
         data: {
+          clientName: clientName.trim(),
+          email: email.trim() || undefined,
+          phone: phone.trim() || undefined,
           eventType,
           guests,
           tier,
@@ -416,9 +391,6 @@ function QuotePage() {
           venue,
           date,
           title: title || undefined,
-          clientName: clientName || undefined,
-          email: email || undefined,
-          phone: phone || undefined,
           message: message || undefined,
         },
       });
@@ -434,20 +406,18 @@ function QuotePage() {
           console.error("[quote-builder] Could not clear the completed planner handoff", error);
         }
       }
-      toast.success("Your quote is ready");
-      nav({ to: "/book/$quoteId", params: { quoteId: result.quoteId } });
-    } catch {
-      toast.error("We couldn’t save this quote. Please sign in and try again.");
+      setSubmittedReference(result.reference);
+      toast.success("Your event enquiry was sent.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "We couldn’t send this event enquiry.";
+      setSubmitError(message);
+      toast.error(message);
     } finally {
       setBusy(false);
     }
   }
 
   async function refine() {
-    if (!user) {
-      nav({ to: "/login" });
-      return;
-    }
     setBusy(true);
     try {
       const result = await refineQuote({ data: { eventType, guests, tier, services } });
@@ -508,13 +478,13 @@ function QuotePage() {
 
           <div className="mt-8 grid gap-8 border-b border-paper/10 pb-8 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,0.55fr)] lg:items-end">
             <div>
-              <p className="eyebrow">Get a Quote · Randy Production</p>
+              <p className="eyebrow">Discuss an Event · Randy Production</p>
               <h1 className="mt-4 max-w-[13ch] text-5xl leading-[0.92] md:text-7xl">
-                Build your production quote.
+                Discuss your event.
               </h1>
               <p className="section-lead mt-5 max-w-2xl">
-                Choose the production scope, review a live itemised estimate, then share your
-                contact details to send the request. Need help choosing a package first?{" "}
+                Choose the production scope, review a live planning estimate, then send an
+                enquiry without creating an account. Need help choosing a package first?{" "}
                 <Link to="/match" className="text-blue-2 underline underline-offset-4">
                   Help Me Choose
                 </Link>
@@ -859,24 +829,32 @@ function QuotePage() {
               </Field>
             </section>
 
+            {submittedReference ? (
+              <div role="status" className="mb-6 rounded-xl border border-emerald-300/20 bg-emerald-300/5 p-4">
+                <p className="font-medium text-emerald-100">Enquiry sent — thank you.</p>
+                <p className="mt-1 text-sm leading-relaxed text-mist">
+                  Reference <span className="font-mono text-paper">{submittedReference}</span>.
+                  Randy will review availability and contact you using the details you provided.
+                  No account is needed at this stage.
+                </p>
+              </div>
+            ) : null}
+            {submitError ? (
+              <p role="alert" className="mb-6 rounded-lg border border-red-400/20 bg-red-400/5 p-3 text-sm text-red-200">
+                {submitError}
+              </p>
+            ) : null}
             <div className="flex flex-col gap-3 border-t border-paper/10 pt-6 sm:flex-row sm:items-center sm:justify-between">
               <p className="max-w-md text-xs leading-relaxed text-mist">
-                Your estimate is a starting point. Final scope is confirmed after a production
-                conversation and venue review.
-                {!user
-                  ? " Your quote and contact details stay on this browser for up to 30 minutes while you sign in."
-                  : ""}
+                This is an availability enquiry, not a confirmed booking. Final scope and price are
+                confirmed after a production conversation and venue review.
               </p>
               <Button
                 onClick={lockQuote}
                 disabled={busy || isPending}
                 className="h-12 w-full shrink-0 sm:w-auto"
               >
-                {isPending
-                  ? "Checking account…"
-                  : user
-                    ? "Continue to booking"
-                    : "Sign in to continue"}
+                {submittedReference ? "Send another enquiry" : busy ? "Sending enquiry…" : "Send event enquiry"}
                 <ArrowRight className="size-4" aria-hidden />
               </Button>
             </div>
