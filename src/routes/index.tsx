@@ -205,8 +205,8 @@ function Home() {
             <span className="eyebrow whitespace-nowrap text-mist">01 / Featured film</span>
           </div>
 
-          <div className="grid gap-5 md:grid-cols-[minmax(0,1.65fr)_minmax(16rem,0.75fr)] md:items-stretch">
-            <figure className="min-w-0 overflow-hidden rounded-xl border border-paper/10 bg-ink shadow-[0_24px_70px_rgba(0,0,0,0.18)]">
+          <div className="grid gap-5 md:grid-cols-[minmax(0,1.65fr)_minmax(16rem,0.75fr)] md:items-start">
+            <figure className="h-fit min-w-0 self-start overflow-hidden rounded-xl border border-paper/10 bg-ink shadow-[0_24px_70px_rgba(0,0,0,0.18)]">
               <video
                 controls
                 playsInline
