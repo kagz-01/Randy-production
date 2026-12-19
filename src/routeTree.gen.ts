@@ -16,6 +16,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as LookRouteImport } from './routes/look'
 import { Route as MatchRouteImport } from './routes/match'
 import { Route as QuoteRouteImport } from './routes/quote'
+import { Route as StaffRouteImport } from './routes/staff'
 import { Route as StudioRouteImport } from './routes/studio'
 import { Route as TransparencyRouteImport } from './routes/transparency'
 import { Route as WorkRouteImport } from './routes/work'
@@ -80,6 +81,11 @@ const MatchRoute = MatchRouteImport.update({
 const QuoteRoute = QuoteRouteImport.update({
   id: '/quote',
   path: '/quote',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StaffRoute = StaffRouteImport.update({
+  id: '/staff',
+  path: '/staff',
   getParentRoute: () => rootRouteImport,
 } as any)
 const StudioRoute = StudioRouteImport.update({
@@ -242,6 +248,7 @@ export interface FileRoutesByFullPath {
   '/look': typeof LookRoute
   '/match': typeof MatchRoute
   '/quote': typeof QuoteRoute
+  '/staff': typeof StaffRoute
   '/studio': typeof StudioRouteWithChildren
   '/transparency': typeof TransparencyRoute
   '/work': typeof WorkRoute
@@ -280,6 +287,7 @@ export interface FileRoutesByTo {
   '/look': typeof LookRoute
   '/match': typeof MatchRoute
   '/quote': typeof QuoteRoute
+  '/staff': typeof StaffRoute
   '/transparency': typeof TransparencyRoute
   '/work': typeof WorkRoute
   '/admin/catalog': typeof AdminCatalogRoute
@@ -319,6 +327,7 @@ export interface FileRoutesById {
   '/look': typeof LookRoute
   '/match': typeof MatchRoute
   '/quote': typeof QuoteRoute
+  '/staff': typeof StaffRoute
   '/studio': typeof StudioRouteWithChildren
   '/transparency': typeof TransparencyRoute
   '/work': typeof WorkRoute
@@ -360,6 +369,7 @@ export interface FileRouteTypes {
     | '/look'
     | '/match'
     | '/quote'
+    | '/staff'
     | '/studio'
     | '/transparency'
     | '/work'
@@ -398,6 +408,7 @@ export interface FileRouteTypes {
     | '/look'
     | '/match'
     | '/quote'
+    | '/staff'
     | '/transparency'
     | '/work'
     | '/admin/catalog'
@@ -436,6 +447,7 @@ export interface FileRouteTypes {
     | '/look'
     | '/match'
     | '/quote'
+    | '/staff'
     | '/studio'
     | '/transparency'
     | '/work'
@@ -476,6 +488,7 @@ export interface RootRouteChildren {
   LookRoute: typeof LookRoute
   MatchRoute: typeof MatchRoute
   QuoteRoute: typeof QuoteRoute
+  StaffRoute: typeof StaffRoute
   StudioRoute: typeof StudioRouteWithChildren
   TransparencyRoute: typeof TransparencyRoute
   WorkRoute: typeof WorkRoute
@@ -538,6 +551,13 @@ declare module '@tanstack/react-router' {
       path: '/quote'
       fullPath: '/quote'
       preLoaderRoute: typeof QuoteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/staff': {
+      id: '/staff'
+      path: '/staff'
+      fullPath: '/staff'
+      preLoaderRoute: typeof StaffRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/studio': {
@@ -826,6 +846,7 @@ const rootRouteChildren: RootRouteChildren = {
   LookRoute: LookRoute,
   MatchRoute: MatchRoute,
   QuoteRoute: QuoteRoute,
+  StaffRoute: StaffRoute,
   StudioRoute: StudioRouteWithChildren,
   TransparencyRoute: TransparencyRoute,
   WorkRoute: WorkRoute,

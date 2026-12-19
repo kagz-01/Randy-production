@@ -1,6 +1,6 @@
 export type WorkspaceNavigation = {
-  workspacePath: "/portal" | "/studio" | "/admin";
-  workspaceLabel: "Client Portal" | "Studio" | "Admin";
+  workspacePath: "/portal" | "/staff" | "/admin";
+  workspaceLabel: "Client Portal" | "Staff" | "Admin";
   profilePath: "/portal/profile" | "/studio/profile";
   profileLabel: "Open client profile" | "Open team profile";
 };
@@ -20,8 +20,8 @@ export function getWorkspaceNavigation(
   }
   if (resolvedRole === "staff") {
     return {
-      workspacePath: "/studio",
-      workspaceLabel: "Studio",
+      workspacePath: "/staff",
+      workspaceLabel: "Staff",
       profilePath: "/studio/profile",
       profileLabel: "Open team profile",
     };

@@ -12,10 +12,10 @@ describe("getWorkspaceNavigation", () => {
     });
   });
 
-  it("routes staff to Studio without exposing Admin", () => {
+  it("routes staff to their Staff entrance and retains their team profile", () => {
     const navigation = getWorkspaceNavigation("staff");
-    assert.equal(navigation.workspacePath, "/studio");
-    assert.equal(navigation.workspaceLabel, "Studio");
+    assert.equal(navigation.workspacePath, "/staff");
+    assert.equal(navigation.workspaceLabel, "Staff");
     assert.equal(navigation.profilePath, "/studio/profile");
   });
 

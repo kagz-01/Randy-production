@@ -1,6 +1,8 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { useState, type FormEvent } from "react";
+import { createFileRoute, Link, Navigate } from "@tanstack/react-router";
+import { useEffect, useState, type FormEvent } from "react";
 import { AUTH_PROVIDERS, authClient, authEnabled, signIn } from "@/lib/auth/client";
+import { useCurrentUserState } from "@/lib/auth/use-current-user";
+import { getMe } from "@/lib/server/studio";
 
 export const Route = createFileRoute("/login")({
   validateSearch: (search: Record<string, unknown>): { invite?: string } => ({
@@ -11,16 +13,43 @@ export const Route = createFileRoute("/login")({
 
 function Login() {
   const { invite } = Route.useSearch();
+  const { user, isPending } = useCurrentUserState();
+  const [role, setRole] = useState<string | null>(null);
+  const [rolePending, setRolePending] = useState(false);
   const googleProvider = AUTH_PROVIDERS[0];
   const callbackURL = invite
     ? `/studio?invite=${encodeURIComponent(invite)}`
-    : "/portal";
-  const [mode, setMode] = useState<"signin" | "create">("signin");
+    : "/login";
   const [isSigningIn, setIsSigningIn] = useState(false);
   const [signInError, setSignInError] = useState<string | null>(null);
   const [email, setEmail] = useState("");
   const [isSendingLink, setIsSendingLink] = useState(false);
   const [linkSent, setLinkSent] = useState(false);
+
+  useEffect(() => {
+    if (!user || invite || isPending) return;
+    let active = true;
+    setRolePending(true);
+    getMe()
+      .then((profile) => {
+        if (active) setRole(profile.role);
+      })
+      .catch(() => {
+        if (active) setRole("client");
+      })
+      .finally(() => {
+        if (active) setRolePending(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [invite, isPending, user]);
+
+  if (!invite && user && !rolePending && role) {
+    if (role === "admin") return <Navigate to="/admin" replace />;
+    if (role === "staff") return <Navigate to="/staff" replace />;
+    return <Navigate to="/portal" replace />;
+  }
 
   async function handleGoogleSignIn() {
     if (!googleProvider || isSigningIn) return;
@@ -83,9 +112,7 @@ function Login() {
           <h1 className="font-sans text-[1.7rem] font-semibold leading-tight tracking-[-0.04em] text-paper sm:text-3xl">
             {invite
               ? "Join the Studio"
-              : mode === "create"
-                ? "Create your account"
-                : "Sign in to Randy Production"}
+              : "Sign in to Randy Production"}
           </h1>
           <p className="mt-2 max-w-xs text-sm leading-relaxed text-[#b8b2a7]">
             {invite
@@ -93,33 +120,7 @@ function Login() {
               : "Access your client workspace, projects, and production updates."}
           </p>
 
-          {!invite ? (
-            <div
-              aria-label="Account options"
-              className="mt-6 grid w-full grid-cols-2 rounded-xl border border-[#403a30] bg-[#191816] p-1"
-            >
-              {(["signin", "create"] as const).map((value) => (
-                <button
-                  key={value}
-                  type="button"
-                  aria-pressed={mode === value}
-                  onClick={() => {
-                    setMode(value);
-                    setSignInError(null);
-                  }}
-                  className={`min-h-11 rounded-[0.65rem] border px-3 text-sm font-medium transition-colors ${
-                    mode === value
-                      ? "border-[#403a30] bg-[#24221e] text-paper"
-                      : "border-transparent text-[#aaa499] hover:text-paper"
-                  }`}
-                >
-                  {value === "signin" ? "Sign In" : "Create Account"}
-                </button>
-              ))}
-            </div>
-          ) : null}
-
-          <div className="mt-4 grid w-full gap-3">
+          <div className="mt-6 grid w-full gap-3">
             {authEnabled ? (
               googleProvider ? (
                 <button
@@ -190,11 +191,7 @@ function Login() {
                 disabled={!authEnabled || isSendingLink || !email.trim()}
                 className="min-h-12 w-full rounded-xl bg-[#f3f0e8] px-4 text-sm font-semibold text-[#201e1a] transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-200/60 disabled:cursor-not-allowed disabled:opacity-55"
               >
-                {isSendingLink
-                  ? "Sending your sign-in link…"
-                  : mode === "create"
-                    ? "Create account with email"
-                    : "Email me a sign-in link"}
+                {isSendingLink ? "Sending your sign-in link…" : "Email me a sign-in link"}
               </button>
               {linkSent ? (
                 <p
@@ -209,9 +206,7 @@ function Login() {
             <p className="text-center text-xs leading-relaxed text-[#aaa499]">
               {invite
                 ? "Studio access is limited to invited team members."
-                : mode === "create"
-                  ? "Your account is created securely when you verify your email. Studio access is invitation-only."
-                  : "New here? Create an account with Google or your email address."}
+                : "Clients can create an account by signing in for the first time. Studio access is invitation-only."}
             </p>
           </div>
         </div>

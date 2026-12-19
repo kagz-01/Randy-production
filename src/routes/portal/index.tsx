@@ -122,7 +122,7 @@ function PortalHome() {
     );
   }
   if (role === "admin" && !isPresentationPreview) return <Navigate to="/admin" />;
-  if (role === "staff" && !isPresentationPreview) return <Navigate to="/studio" />;
+  if (role === "staff" && !isPresentationPreview) return <Navigate to="/staff" />;
   if (role !== null && role !== "client" && !isPresentationPreview) {
     return (
       <div className="min-h-dvh bg-void">

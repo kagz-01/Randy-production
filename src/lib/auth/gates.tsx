@@ -64,7 +64,7 @@ export function SignInButtons() {
         <button
           key={p.providerId}
           type="button"
-          onClick={() => signIn(p.providerId, { callbackURL: "/portal" })}
+          onClick={() => signIn(p.providerId, { callbackURL: "/login" })}
           className="w-full cursor-pointer rounded-md border border-neutral-300 px-4 py-2 hover:bg-neutral-100 dark:border-neutral-700 dark:hover:bg-neutral-900"
         >
           Continue with {p.label}
@@ -85,7 +85,7 @@ export function UserButton({
   to = "/studio/profile",
   label,
 }: {
-  to?: "/portal" | "/portal/profile" | "/studio" | "/studio/profile" | "/admin";
+  to?: "/portal" | "/portal/profile" | "/staff" | "/studio" | "/studio/profile" | "/admin";
   label?: string;
 }) {
   const user = useCurrentUser();
