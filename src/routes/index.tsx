@@ -156,29 +156,31 @@ function Home() {
           style={prefersReducedMotion ? undefined : { opacity }}
           className="shell relative z-10 flex min-h-130 flex-col justify-end pb-8 md:h-full md:min-h-0 md:pb-14 lg:pb-16"
         >
-          <p className="reveal eyebrow mb-3 md:mb-4">{heroEyebrow}</p>
-          <h1 className="hero-title max-w-[10.5ch] sm:max-w-[12ch] md:max-w-[13ch]">
-            <span className="block bg-linear-to-b from-paper via-paper to-[#9e998f] bg-clip-text text-transparent drop-shadow-[0_10px_30px_rgba(0,0,0,0.42)]">
-              {homepage?.heroTitle ?? "We build the moments people remember."}
-            </span>
-          </h1>
-          <p className="mt-4 max-w-xl text-[1rem] leading-relaxed text-paper/80 md:text-[1.2rem] md:leading-relaxed">
-            {homepage?.heroDescription ?? "From weddings and live events to launches and brand films, one team plans the production, builds the room and captures what matters."}
-          </p>
-          <div className="mt-6 flex flex-wrap items-center gap-3 md:mt-8">
-            <Link
-              to="/quote"
-              className={`${buttonVariants({ variant: "primary", size: "lg" })} cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2`}
-            >
-              {homepage?.heroPrimaryLabel ?? "Start your quote"}
-              <ArrowRight className="size-4" aria-hidden />
-            </Link>
-            <a
-              href="#film-story"
-              className={`${buttonVariants({ variant: "line", size: "lg" })} cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2`}
-            >
-              {homepage?.heroSecondaryLabel ?? "Watch a film"}
-            </a>
+          <div className="w-fit max-w-full rounded-xl border border-paper/8 bg-void/48 px-3 py-3 shadow-[0_18px_60px_rgba(0,0,0,0.24)] backdrop-blur-lg md:-ml-5 md:max-w-[34rem] md:px-5 md:py-5">
+            <p className="reveal eyebrow mb-3 md:mb-4 md:whitespace-nowrap">{heroEyebrow}</p>
+            <h1 className="hero-title max-w-[10.5ch] sm:max-w-[12ch] md:max-w-[13ch]">
+              <span className="block bg-linear-to-b from-paper via-paper to-[#d2cfc5] bg-clip-text text-transparent drop-shadow-[0_10px_30px_rgba(0,0,0,0.42)]">
+                {homepage?.heroTitle ?? "We build the moments people remember."}
+              </span>
+            </h1>
+            <p className="mt-4 max-w-xl text-[1rem] leading-relaxed text-paper/90 md:text-[1.2rem] md:leading-relaxed">
+              {homepage?.heroDescription ?? "From weddings and live events to launches and brand films, one team plans the production, builds the room and captures what matters."}
+            </p>
+            <div className="mt-6 flex flex-wrap items-center gap-3 md:mt-8">
+              <Link
+                to="/quote"
+                className={`${buttonVariants({ variant: "primary", size: "lg" })} cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2`}
+              >
+                {homepage?.heroPrimaryLabel ?? "Start your quote"}
+                <ArrowRight className="size-4" aria-hidden />
+              </Link>
+              <a
+                href="#film-story"
+                className={`${buttonVariants({ variant: "line", size: "lg" })} cursor-pointer border-paper/25 bg-void/35 backdrop-blur-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2`}
+              >
+                {homepage?.heroSecondaryLabel ?? "Watch a film"}
+              </a>
+            </div>
           </div>
           <a
             href="#story"
