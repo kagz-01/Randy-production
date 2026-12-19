@@ -1,6 +1,4 @@
 import { pendingMigrations } from "../../scripts/migration-plan.mjs";
-import { isPreviewFixturesEnabled } from "./env.server";
-import { seedPreviewFixtures } from "./preview-fixtures.server";
 import {
   rejectNestedTransaction,
   toPgliteSql,
@@ -172,7 +170,9 @@ async function createPgliteSql(): Promise<Sql> {
   await pass;
 
   const sql = toPgliteSql(pg);
+  const { isPreviewFixturesEnabled } = await import("./env.server");
   if (isPreviewFixturesEnabled()) {
+    const { seedPreviewFixtures } = await import("./preview-fixtures.server");
     globalRef.__previewFixturesPromise__ ??= seedPreviewFixtures(sql).catch((error) => {
       globalRef.__previewFixturesPromise__ = undefined;
       throw error;
