@@ -135,7 +135,7 @@ function Home() {
           <video
             ref={heroVideoRef}
             key={heroWebmUrl}
-            className="size-full object-cover object-[92%_center] ken-burn md:object-center"
+            className="size-full object-cover object-[92%_center] brightness-[1.12] contrast-[1.03] saturate-[1.04] ken-burn md:object-center"
             autoPlay={!prefersReducedMotion}
             muted
             loop
@@ -148,8 +148,8 @@ function Home() {
             <source src={heroWebmUrl} type="video/webm" />
             <source src={heroMp4Url} type="video/mp4" />
           </video>
-          <div className="absolute inset-0 bg-linear-to-t from-void via-void/75 to-void/60" />
-          <div className="absolute inset-0 bg-linear-to-r from-void/90 via-void/35 to-transparent" />
+          <div className="absolute inset-0 bg-linear-to-t from-void/70 via-void/10 to-void/5" />
+          <div className="absolute inset-0 bg-linear-to-r from-void/58 via-void/12 to-transparent md:w-[68%]" />
         </motion.div>
 
         <motion.div
