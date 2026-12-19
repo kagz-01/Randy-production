@@ -67,41 +67,46 @@ function WorkPage() {
           </p>
         </header>
 
-        <nav className="mt-8 flex flex-wrap gap-2" aria-label="Filter portfolio">
-          <ServiceFilter
-            active={!activeService && !activeMedia}
-            onClick={() =>
-              void navigate({ to: "/work", search: { service: undefined, media: undefined } })
-            }
+        <div className="mt-8 md:sticky md:top-[5.25rem] md:z-40 md:-mx-2 md:px-2 md:py-3">
+          <nav
+            className="flex flex-wrap gap-2 md:rounded-xl md:border md:border-paper/10 md:bg-void/92 md:p-2 md:shadow-[0_14px_36px_rgba(0,0,0,0.22)] md:backdrop-blur-xl"
+            aria-label="Filter portfolio"
           >
-            All stories ({WORK.length})
-          </ServiceFilter>
-          {serviceFilters.map((service) => {
-            const count = WORK.filter((story) => story.service === service.key).length;
-            return (
-              <ServiceFilter
-                key={service.key}
-                active={!activeMedia && activeService === service.key}
-                onClick={() =>
-                  void navigate({
-                    to: "/work",
-                    search: { service: service.key, media: undefined },
-                  })
-                }
-              >
-                {service.label} ({count})
-              </ServiceFilter>
-            );
-          })}
-          <ServiceFilter
-            active={activeMedia === "film"}
-            onClick={() =>
-              void navigate({ to: "/work", search: { service: undefined, media: "film" } })
-            }
-          >
-            Films ({filmItems.length})
-          </ServiceFilter>
-        </nav>
+            <ServiceFilter
+              active={!activeService && !activeMedia}
+              onClick={() =>
+                void navigate({ to: "/work", search: { service: undefined, media: undefined } })
+              }
+            >
+              All stories ({WORK.length})
+            </ServiceFilter>
+            {serviceFilters.map((service) => {
+              const count = WORK.filter((story) => story.service === service.key).length;
+              return (
+                <ServiceFilter
+                  key={service.key}
+                  active={!activeMedia && activeService === service.key}
+                  onClick={() =>
+                    void navigate({
+                      to: "/work",
+                      search: { service: service.key, media: undefined },
+                    })
+                  }
+                >
+                  {service.label} ({count})
+                </ServiceFilter>
+              );
+            })}
+            <ServiceFilter
+              active={activeMedia === "film"}
+              onClick={() =>
+                void navigate({ to: "/work", search: { service: undefined, media: "film" } })
+              }
+            >
+              Films ({filmItems.length})
+            </ServiceFilter>
+          </nav>
+        </div>
 
         <section
           className="mt-8"
