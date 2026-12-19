@@ -197,65 +197,66 @@ function Home() {
       {featuredFilm ? (
         <section
           id="film-story"
-          className="shell relative z-1 scroll-mt-24 py-14 md:py-20"
+          className="shell relative z-1 scroll-mt-24 py-12 md:max-w-[1180px] md:py-16"
           aria-labelledby="film-story-heading"
         >
-          <div className="flex flex-col gap-5 md:flex-row md:items-end md:justify-between">
-            <div className="max-w-3xl">
-              <p className="eyebrow text-blue-2">Film · A story in motion</p>
+          <div className="mb-5 flex items-end justify-between gap-4">
+            <p className="eyebrow text-blue-2">Film · A story in motion</p>
+            <span className="eyebrow whitespace-nowrap text-mist">01 / Featured film</span>
+          </div>
+
+          <div className="grid gap-5 md:grid-cols-[minmax(0,1.65fr)_minmax(16rem,0.75fr)] md:items-stretch">
+            <figure className="min-w-0 overflow-hidden rounded-xl border border-paper/10 bg-ink shadow-[0_24px_70px_rgba(0,0,0,0.18)]">
+              <video
+                controls
+                playsInline
+                preload="none"
+                poster={featuredFilm.video.poster}
+                aria-label={featuredFilm.video.title}
+                className="aspect-video w-full bg-[#071119] object-cover"
+              >
+                <source src={featuredFilm.video.src} type="video/webm" />
+                Your browser does not support embedded video.
+              </video>
+            </figure>
+
+            <div className="flex min-h-0 flex-col rounded-xl border border-paper/10 bg-ink/70 p-5 md:p-6">
+              <p className="text-[10px] uppercase tracking-[0.18em] text-blue-2">
+                {featuredFilm.story.event}
+              </p>
               <h2
                 id="film-story-heading"
-                className="mt-3 max-w-[16ch] font-serif text-4xl tracking-tighter text-paper md:text-6xl"
+                className="mt-3 max-w-[12ch] font-serif text-3xl tracking-tighter text-paper md:text-4xl"
               >
                 The room empties. The story keeps moving.
               </h2>
-              <p className="mt-4 max-w-2xl text-base leading-relaxed text-mist md:text-lg">
-                Here is one film from our commercial collection. Product and event films can carry a
-                story beyond the showroom, launch or live moment.
+              <p className="mt-4 text-sm leading-relaxed text-mist md:text-base">
+                One film from our commercial collection shows how product and event moments carry
+                beyond the showroom, launch or live event.
               </p>
-            </div>
-            <span className="eyebrow whitespace-nowrap text-mist">01 / Film portfolio</span>
-          </div>
-
-          <figure className="mt-7 overflow-hidden rounded-xl border border-paper/10 bg-ink">
-            <video
-              controls
-              playsInline
-              preload="none"
-              poster={featuredFilm.video.poster}
-              aria-label={featuredFilm.video.title}
-              className="aspect-video w-full bg-[#071119] object-cover"
-            >
-              <source src={featuredFilm.video.src} type="video/webm" />
-              Your browser does not support embedded video.
-            </video>
-            <figcaption className="flex flex-col gap-4 border-t border-paper/10 p-4 sm:flex-row sm:items-center sm:justify-between md:p-5">
-              <div>
-                <p className="text-[10px] uppercase tracking-[0.18em] text-blue-2">
-                  {featuredFilm.story.event} · {featuredFilm.story.title}
-                </p>
-                <p className="mt-1 font-serif text-xl text-paper">{featuredFilm.video.title}</p>
-              </div>
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-                <Link
-                  to="/work"
-                  search={{ media: "film" }}
-                  className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm text-paper underline-offset-4 transition-colors hover:text-blue-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2"
-                >
-                  Browse all films
-                  <ArrowRight className="size-4" aria-hidden />
-                </Link>
+              <p className="mt-4 border-t border-paper/10 pt-4 font-serif text-lg text-paper">
+                {featuredFilm.video.title}
+              </p>
+              <div className="mt-auto flex flex-col gap-2 pt-5">
                 <Link
                   to="/quote"
                   search={{ services: "film" }}
-                  className={`${buttonVariants({ variant: "primary", size: "lg" })} cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2`}
+                  className={`${buttonVariants({ variant: "primary", size: "lg" })} w-full cursor-pointer justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2`}
                 >
                   Plan a production
                   <ArrowRight className="size-4" aria-hidden />
                 </Link>
+                <Link
+                  to="/work"
+                  search={{ media: "film" }}
+                  className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 text-sm text-paper underline-offset-4 transition-colors hover:text-blue-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2"
+                >
+                  Browse all films
+                  <ArrowRight className="size-4" aria-hidden />
+                </Link>
               </div>
-            </figcaption>
-          </figure>
+            </div>
+          </div>
         </section>
       ) : null}
 
