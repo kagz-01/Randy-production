@@ -156,7 +156,7 @@ function Home() {
           style={prefersReducedMotion ? undefined : { opacity }}
           className="shell relative z-10 flex min-h-130 flex-col justify-end pb-8 md:h-full md:min-h-0 md:pb-14 lg:pb-16"
         >
-          <div className="w-fit max-w-full rounded-xl border border-paper/8 bg-void/48 px-3 py-3 shadow-[0_18px_60px_rgba(0,0,0,0.24)] backdrop-blur-lg md:-ml-5 md:max-w-[34rem] md:px-5 md:py-5">
+          <div className="w-fit max-w-full rounded-xl border border-paper/8 bg-void/48 px-3 py-3 shadow-[0_18px_60px_rgba(0,0,0,0.24)] backdrop-blur-lg md:-ml-5 md:max-w-[31rem] md:px-5 md:py-4">
             <p className="reveal eyebrow mb-3 md:mb-4 md:whitespace-nowrap">{heroEyebrow}</p>
             <h1 className="hero-title max-w-[10.5ch] sm:max-w-[12ch] md:max-w-[13ch]">
               <span className="block bg-linear-to-b from-paper via-paper to-[#d2cfc5] bg-clip-text text-transparent drop-shadow-[0_10px_30px_rgba(0,0,0,0.42)]">
