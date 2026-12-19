@@ -67,9 +67,9 @@ function WorkPage() {
           </p>
         </header>
 
-        <div className="mt-8 md:sticky md:top-[5.25rem] md:z-40 md:-mx-2 md:px-2 md:py-3">
+        <div className="sticky top-[4.75rem] z-40 -mx-4 mt-6 px-4 py-2 bg-void/95 backdrop-blur-xl md:sticky md:top-[5.25rem] md:mt-8 md:-mx-2 md:px-2 md:py-3 md:bg-void/92 md:backdrop-blur-xl">
           <nav
-            className="flex flex-wrap gap-2 md:rounded-xl md:border md:border-paper/10 md:bg-void/92 md:p-2 md:shadow-[0_14px_36px_rgba(0,0,0,0.22)] md:backdrop-blur-xl"
+            className="flex flex-nowrap gap-2 overflow-x-auto pr-4 snap-x snap-mandatory [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:flex-wrap md:overflow-visible md:pr-0 md:rounded-xl md:border md:border-paper/10 md:bg-void/92 md:p-2 md:shadow-[0_14px_36px_rgba(0,0,0,0.22)] md:snap-none md:backdrop-blur-xl"
             aria-label="Filter portfolio"
           >
             <ServiceFilter
@@ -229,7 +229,7 @@ function ServiceFilter({
       type="button"
       aria-pressed={active}
       onClick={onClick}
-      className={`min-h-11 rounded-full border px-4 py-2 text-[11px] font-medium uppercase tracking-[0.14em] transition-colors ${
+      className={`min-h-11 shrink-0 snap-start whitespace-nowrap rounded-full border px-4 py-2 text-[11px] font-medium uppercase tracking-[0.14em] transition-colors md:snap-none ${
         active
           ? "border-paper bg-paper text-void"
           : "border-paper/15 bg-paper/[0.03] text-mist hover:border-paper/35 hover:text-paper"
