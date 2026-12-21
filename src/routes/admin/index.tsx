@@ -15,6 +15,7 @@ import {
   LayoutDashboard,
   MonitorCog,
   Inbox,
+  Images,
   RefreshCw,
   UserPlus,
   UsersRound,
@@ -35,6 +36,7 @@ import { AccessManagementPanel } from "@/components/admin/access-management-pane
 import { KnowledgeBaseTab } from "@/components/admin/knowledge-base-tab";
 import { StudioEventsPanel } from "@/components/admin/studio-events-panel";
 import { HomepageCms } from "@/components/admin/homepage-cms";
+import { CatalogCms } from "@/components/admin/catalog-cms";
 import { PublicEnquiriesPanel } from "@/components/admin/public-enquiries-panel";
 import { Input } from "@/components/ui/input";
 import { summarizeCloseoutBrief } from "@/lib/closeout-brief";
@@ -76,7 +78,7 @@ export const Route = createFileRoute("/admin/")({ component: AdminDashboard });
 
 type InviteStatus = "Invite sent" | "Waiting on docs" | "Ready to start" | "Expired" | "Revoked";
 type AdminTabKey =
-  "overview" | "enquiries" | "people" | "finance" | "operations" | "public-updates" | "knowledge" | "website";
+  "overview" | "enquiries" | "people" | "finance" | "operations" | "catalog" | "public-updates" | "knowledge" | "website";
 
 type TeamInvite = {
   id: string;
@@ -110,6 +112,7 @@ const TABS: { id: AdminTabKey; label: string; icon: LucideIcon }[] = [
   { id: "operations", label: "Production operations", icon: BriefcaseBusiness },
   { id: "people", label: "People & access", icon: UsersRound },
   { id: "finance", label: "Finance & receipts", icon: Banknote },
+  { id: "catalog", label: "Catalog & media", icon: Images },
   { id: "public-updates", label: "Studio Updates", icon: Eye },
   { id: "knowledge", label: "Knowledge base", icon: BookOpen },
   { id: "website", label: "Homepage", icon: MonitorCog },
@@ -504,9 +507,13 @@ function AdminDashboard() {
                   ? "Track receipts, booked value, and closeout."
                   : activeTab === "operations"
                     ? "Review production readiness and work in motion."
-                    : activeTab === "public-updates"
-                      ? "Publish upcoming events and choose which eligible production projects appear publicly."
-                      : "Curate, review, and publish cited guidance for Help Me Choose."}
+                    : activeTab === "catalog"
+                      ? "Create, edit, publish, and archive portfolio stories and media."
+                      : activeTab === "public-updates"
+                        ? "Publish upcoming events and choose which eligible production projects appear publicly."
+                        : activeTab === "knowledge"
+                          ? "Curate, review, and publish cited guidance for Help Me Choose."
+                          : "Edit and publish homepage copy and media."}
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -680,6 +687,7 @@ function AdminDashboard() {
                   onToggle={changeShowcaseStatus}
                 />
               ) : null}
+              {activeTab === "catalog" ? <CatalogCms /> : null}
               {activeTab === "knowledge" ? <KnowledgeBaseTab /> : null}
               {activeTab === "website" ? <HomepageCms /> : null}
             </>
