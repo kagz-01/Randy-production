@@ -107,9 +107,9 @@ type AdminMetrics = {
 const TABS: { id: AdminTabKey; label: string; icon: LucideIcon }[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "enquiries", label: "Event enquiries", icon: Inbox },
+  { id: "operations", label: "Production operations", icon: BriefcaseBusiness },
   { id: "people", label: "People & access", icon: UsersRound },
   { id: "finance", label: "Finance & receipts", icon: Banknote },
-  { id: "operations", label: "Production operations", icon: BriefcaseBusiness },
   { id: "public-updates", label: "Studio Updates", icon: Eye },
   { id: "knowledge", label: "Knowledge base", icon: BookOpen },
   { id: "website", label: "Homepage", icon: MonitorCog },
@@ -566,7 +566,9 @@ function AdminDashboard() {
               const Icon = tab.icon;
               const selected = activeTab === tab.id;
               const badgeCount =
-                tab.id === "people"
+                tab.id === "enquiries"
+                  ? metrics.openEnquiries
+                  : tab.id === "people"
                   ? metrics.pendingInvites
                   : tab.id === "finance"
                     ? metrics.closeout.watchCount + metrics.closeout.readyCount
@@ -633,6 +635,7 @@ function AdminDashboard() {
                   jobs={jobs}
                   receipts={receipts}
                   closeout={metrics.closeout}
+                  onOpenEnquiries={() => setActiveTab("enquiries")}
                   onOpenPeople={() => setActiveTab("people")}
                   onOpenFinance={() => setActiveTab("finance")}
                   onOpenOperations={() => setActiveTab("operations")}
@@ -697,6 +700,7 @@ function OverviewTab({
   onOpenPeople,
   onOpenFinance,
   onOpenOperations,
+  onOpenEnquiries,
 }: {
   metrics: AdminMetrics;
   crew: CrewRow[];
@@ -707,6 +711,7 @@ function OverviewTab({
   onOpenPeople: () => void;
   onOpenFinance: () => void;
   onOpenOperations: () => void;
+  onOpenEnquiries: () => void;
 }) {
   const priorityInvites = invites
     .filter((invite) => ["Invite sent", "Waiting on docs"].includes(invite.status))
@@ -773,6 +778,29 @@ function OverviewTab({
           tone={metrics.attentionJobs.length > 0 ? "amber" : "neutral"}
         />
       </section>
+
+      {metrics.openEnquiries > 0 ? (
+        <section
+          className="flex flex-col gap-4 rounded-xl border border-blue/25 bg-blue/5 p-5 sm:flex-row sm:items-center sm:justify-between"
+          aria-label="Open enquiry priority"
+        >
+          <div>
+            <p className="text-[10px] uppercase tracking-[0.18em] text-blue-2">
+              First operational priority
+            </p>
+            <h2 className="mt-1 text-xl font-medium text-paper">
+              {metrics.openEnquiries} event or service {metrics.openEnquiries === 1 ? "enquiry needs" : "enquiries need"} review
+            </h2>
+            <p className="mt-1 text-sm text-mist">
+              Confirm availability before a client receives or claims a proposal.
+            </p>
+          </div>
+          <Button type="button" className="min-h-11" onClick={onOpenEnquiries}>
+            Review enquiries
+            <ChevronRight className="size-4" aria-hidden="true" />
+          </Button>
+        </section>
+      ) : null}
 
       <PriorityQueue
         jobs={jobs}
