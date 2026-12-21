@@ -382,3 +382,71 @@ test("public enquiry migration supports enquiry and proposal handoff states", as
     await db.close();
   }
 });
+
+test("quick service enquiry migration separates simple requests from events", async () => {
+  const db = new PGlite();
+  await db.waitReady;
+  try {
+    await db.exec("create table profiles (user_id text primary key)");
+    await db.exec("create table jobs (id text primary key)");
+    await db.exec("create table quotes (id text primary key)");
+    await db.exec(
+      `create table public_enquiries (
+        id text primary key,
+        client_name text not null,
+        email text,
+        phone text,
+        event_type text not null,
+        guests integer not null,
+        tier text not null,
+        venue_type text not null,
+        services text not null,
+        venue text,
+        event_date date,
+        title text,
+        message text,
+        estimated_amount integer not null,
+        breakdown jsonb not null default '[]'::jsonb,
+        status text not null default 'new',
+        owner_user_id text,
+        job_id text,
+        quote_id text,
+        staff_notes text,
+        reviewed_by text,
+        reviewed_at timestamptz,
+        availability_confirmed_at timestamptz,
+        created_at timestamptz not null default now(),
+        updated_at timestamptz not null default now()
+      )`,
+    );
+    const migration = await readFile(join(migrationsDir, "0008_quick_service_enquiries.sql"), "utf8");
+    await db.exec(migration);
+    await db.exec(migration);
+
+    await db.query(
+      `insert into public_enquiries
+       (id, client_name, email, event_type, guests, tier, venue_type, services,
+        estimated_amount, request_type, quick_service)
+       values ('quick_1', 'Mia', 'mia@example.com', 'film', 1, 'signal', 'studio',
+        'film', 0, 'quick_service', 'Photo shoot')`,
+    );
+    const result = await db.query(
+      `select request_type, quick_service from public_enquiries where id = 'quick_1'`,
+    );
+    assert.equal(result.rows[0].request_type, "quick_service");
+    assert.equal(result.rows[0].quick_service, "Photo shoot");
+
+    await assert.rejects(
+      db.query(
+        `insert into public_enquiries
+         (id, client_name, email, event_type, guests, tier, venue_type, services,
+          estimated_amount, request_type)
+         values ('invalid_1', 'Mia', 'mia@example.com', 'film', 1, 'signal',
+          'studio', 'film', 0, 'not_supported')`,
+      ),
+      /check constraint/i,
+    );
+  } finally {
+    await db.close();
+  }
+});

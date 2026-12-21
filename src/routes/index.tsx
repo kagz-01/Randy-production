@@ -170,10 +170,10 @@ function Home() {
             </div>
             <div className="mt-6 flex flex-wrap items-center gap-3 md:mt-8">
               <Link
-                to="/quote"
+                to="/quick-request"
                 className={`${buttonVariants({ variant: "primary", size: "lg" })} cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2`}
               >
-                {homepage?.heroPrimaryLabel ?? "Discuss your event"}
+                {homepage?.heroPrimaryLabel ?? "Book a service"}
                 <ArrowRight className="size-4" aria-hidden />
               </Link>
               <a
@@ -241,7 +241,7 @@ function Home() {
               </p>
               <div className="mt-auto flex flex-col gap-2 pt-5">
                 <Link
-                  to="/quote"
+                  to="/quick-request"
                   search={{ services: "film" }}
                   className={`${buttonVariants({ variant: "primary", size: "lg" })} w-full cursor-pointer justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2`}
                 >
@@ -331,12 +331,12 @@ function Home() {
         <div className="mt-6 grid gap-3 md:grid-cols-3">
           <Reveal className="h-full">
             <StartPathCard
-              to="/quote"
+              to="/quick-request"
               icon={<Clapperboard className="size-5 text-blue-2" aria-hidden />}
-              context="Ready to discuss"
-              title="Discuss your event"
-              description="Share the date, venue and priorities. Turn the idea into a clear scope."
-              action="Talk about the production"
+              context="One clear need"
+              title="Book a service"
+              description="Request a shoot, decor, sound, stage, styling or equipment booking."
+              action="Send a quick request"
             />
           </Reveal>
           <Reveal delay={0.06} className="h-full">
@@ -353,10 +353,10 @@ function Home() {
             <StartPathCard
               to="/look"
               icon={<Layers3 className="size-5 text-blue-2" aria-hidden />}
-              context="You already have a vision"
-              title="Plan the room"
-              description="Shape the look, atmosphere and flow before the production begins."
-              action="Create a room concept"
+              context="A larger event"
+              title="Plan the full event"
+              description="Shape the look, production and flow before discussing a complex booking."
+              action="Plan my event"
             />
           </Reveal>
         </div>
@@ -453,10 +453,10 @@ function Home() {
             </h2>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               <Link
-                to="/quote"
+                to="/quick-request"
                 className={`${buttonVariants({ variant: "primary", size: "lg" })} cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2`}
               >
-                {homepage?.closingPrimaryLabel ?? "Discuss your event"}
+                {homepage?.closingPrimaryLabel ?? "Book a service"}
                 <ArrowRight className="size-4" aria-hidden />
               </Link>
               <Link

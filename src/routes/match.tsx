@@ -112,7 +112,7 @@ function MatchPage() {
           <p className="section-lead mt-4 max-w-2xl">
             Not sure which production package fits? Tell us the event size and your main priority.
             We’ll recommend a package and explain why. Pricing and availability discussions happen
-            when you choose Discuss an Event.
+            when you choose Book a Service.
           </p>
         </Reveal>
 
@@ -416,7 +416,7 @@ function MatchPage() {
                     a starting package. It does not price or submit anything.
                   </p>
                   <p className="mt-6 border-t border-paper/10 pt-5 text-xs leading-relaxed text-mist">
-                    When you are ready, continue to Discuss an Event to review the scope, see the
+                    When you are ready, continue to Book a Service to review the scope, see the
                     estimate and send your brief to the production team.
                   </p>
                 </>

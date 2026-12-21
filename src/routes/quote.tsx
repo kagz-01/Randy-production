@@ -479,6 +479,17 @@ function QuotePage() {
           <div className="mt-8 grid gap-8 border-b border-paper/10 pb-8 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,0.55fr)] lg:items-end">
             <div>
               <p className="eyebrow">Discuss an Event · Randy Production</p>
+              <div className="mt-4 flex flex-wrap gap-2">
+                <span className="rounded-full border border-blue-2/30 bg-blue/10 px-3 py-1.5 text-[10px] uppercase tracking-[0.14em] text-blue-2">
+                  Complex event flow
+                </span>
+                <Link
+                  to="/quick-request"
+                  className="rounded-full border border-paper/15 px-3 py-1.5 text-[10px] uppercase tracking-[0.14em] text-mist hover:border-paper/35 hover:text-paper"
+                >
+                  Need one simple service instead?
+                </Link>
+              </div>
               <h1 className="mt-4 max-w-[13ch] text-5xl leading-[0.92] md:text-7xl">
                 Discuss your event.
               </h1>

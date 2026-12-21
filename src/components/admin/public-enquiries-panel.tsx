@@ -93,7 +93,9 @@ export function PublicEnquiriesPanel() {
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div className="min-w-0">
                   <p className="text-[10px] uppercase tracking-[0.18em] text-blue-2">
-                    {enquiry.event_type} · {enquiry.guests} guests
+                    {enquiry.request_type === "quick_service"
+                      ? `Quick service · ${enquiry.quick_service || "Simple request"}`
+                      : `${enquiry.event_type} · ${enquiry.guests} guests`}
                   </p>
                   <h3 className="mt-2 font-serif text-xl text-paper">
                     {enquiry.title || `${enquiry.client_name}’s event`}
@@ -110,9 +112,13 @@ export function PublicEnquiriesPanel() {
                   </p>
                 </div>
                 <div className="text-right">
-                  <p className="text-[10px] uppercase tracking-[0.16em] text-mist">Planning estimate</p>
+                  <p className="text-[10px] uppercase tracking-[0.16em] text-mist">
+                    {enquiry.request_type === "quick_service" ? "Request type" : "Planning estimate"}
+                  </p>
                   <p className="mt-1 font-serif text-2xl text-paper">
-                    KES {enquiry.estimated_amount.toLocaleString("en-KE")}
+                    {enquiry.request_type === "quick_service"
+                      ? (enquiry.quick_service || "Quick")
+                      : `KES ${enquiry.estimated_amount.toLocaleString("en-KE")}`}
                   </p>
                 </div>
               </div>

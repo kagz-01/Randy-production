@@ -153,6 +153,8 @@ export type PublicEnquiryRow = {
   reviewed_by: string | null;
   reviewed_at: string | null;
   availability_confirmed_at: string | null;
+  request_type: "event" | "quick_service";
+  quick_service: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -2226,6 +2228,77 @@ const publicEnquiryStatusSchema = z.object({
   staffNotes: z.string().trim().max(4000).optional(),
 }).strict();
 
+const quickServiceInputSchema = z.object({
+  clientName: z.string().trim().min(1).max(200),
+  email: z.union([z.string().trim().email().max(320), z.literal("")]).optional(),
+  phone: z.string().trim().max(40).optional(),
+  service: z.enum([
+    "Photo shoot",
+    "Video shoot",
+    "Brand or promotional content",
+    "Event decor",
+    "Live sound",
+    "Stage setup",
+    "Styling",
+    "Equipment booking",
+  ]),
+  date: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]).optional(),
+  location: z.string().trim().max(240).optional(),
+  message: z.string().trim().max(2000).optional(),
+  website: z.string().trim().max(200).optional(),
+}).strict().refine(
+  (value) => !value.website && (Boolean(value.email?.trim()) || Boolean(value.phone?.trim())),
+  { message: "Add an email address or phone number so we can respond." },
+);
+
+export const submitQuickServiceEnquiry = createServerFn({ method: "POST" })
+  .validator((input: unknown) => quickServiceInputSchema.parse(input))
+  .handler(async ({ data }) => {
+    const { assertSameSiteRequest } = await import("@/lib/auth/isolation.server");
+    assertSameSiteRequest();
+    const sql = await getSql();
+    const id = `enq_${crypto.randomUUID()}`;
+    if (data.email?.trim()) {
+      const recent = await sql<{ count: number }>`
+        select count(*)::integer as count
+        from public_enquiries
+        where lower(email) = lower(${data.email.trim()})
+          and created_at > now() - interval '10 minutes'
+      `;
+      if ((recent[0]?.count ?? 0) >= 3) {
+        throw new Error("Please wait a few minutes before sending another request.");
+      }
+    }
+    await sql`
+      insert into public_enquiries (
+        id, client_name, email, phone, event_type, guests, tier, venue_type,
+        services, venue, event_date, title, message, estimated_amount, breakdown,
+        request_type, quick_service
+      )
+      values (
+        ${id}, ${data.clientName}, ${data.email?.trim() || null}, ${data.phone?.trim() || null},
+        ${data.service === "Event decor" ? "private" : "film"},
+        1, 'signal', 'studio',
+        ${data.service === "Live sound"
+          ? "sound"
+          : data.service === "Stage setup"
+            ? "stage"
+            : data.service === "Event decor"
+              ? "decor"
+              : data.service === "Styling"
+                ? "brand"
+                : "film"},
+        ${data.location?.trim() || null},
+        ${data.date?.trim() || null},
+        ${data.service},
+        ${data.message?.trim() || null},
+        0, '[]'::jsonb,
+        'quick_service', ${data.service}
+      )
+    `;
+    return { reference: id };
+  });
+
 export const submitPublicEnquiry = createServerFn({ method: "POST" })
   .validator((input: unknown) => publicEnquiryInputSchema.parse(input))
   .handler(async ({ data }) => {
@@ -2289,6 +2362,7 @@ export const listPublicEnquiries = createServerFn({ method: "GET" })
         estimated_amount, breakdown, status, owner_user_id, job_id, quote_id,
         staff_notes, reviewed_by, reviewed_at::text as reviewed_at,
         availability_confirmed_at::text as availability_confirmed_at,
+        request_type, quick_service,
         created_at::text as created_at, updated_at::text as updated_at
       from public_enquiries
       where status <> 'archived'

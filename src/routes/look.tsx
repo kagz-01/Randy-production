@@ -220,7 +220,7 @@ function EventPlannerPage() {
             </h1>
             <p className="section-lead mt-5 max-w-2xl">
               Capture the event’s creative direction and mark the moments that matter in the room.
-              When you are ready, carry the brief into Discuss an Event to choose production and see
+              When you are ready, carry the brief into Book a Service to choose production and see
               pricing.
             </p>
           </div>
@@ -625,7 +625,7 @@ function EventPlannerPage() {
                 <div className="rounded-lg border border-blue-2/20 bg-blue/5 p-4">
                   <p className="text-xs font-medium text-paper">Ready to price the production?</p>
                   <p className="mt-2 text-xs leading-relaxed text-mist">
-                    Discuss an Event is where you choose package, services and production level, review
+                    Book a Service is where you choose package, services and production level, review
                     the estimate, and send your request.
                   </p>
                 </div>

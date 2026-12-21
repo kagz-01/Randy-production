@@ -15,6 +15,7 @@ import { Route as ClientRouteImport } from './routes/client'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as LookRouteImport } from './routes/look'
 import { Route as MatchRouteImport } from './routes/match'
+import { Route as QuickRequestRouteImport } from './routes/quick-request'
 import { Route as QuoteRouteImport } from './routes/quote'
 import { Route as StaffRouteImport } from './routes/staff'
 import { Route as StudioRouteImport } from './routes/studio'
@@ -76,6 +77,11 @@ const LookRoute = LookRouteImport.update({
 const MatchRoute = MatchRouteImport.update({
   id: '/match',
   path: '/match',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const QuickRequestRoute = QuickRequestRouteImport.update({
+  id: '/quick-request',
+  path: '/quick-request',
   getParentRoute: () => rootRouteImport,
 } as any)
 const QuoteRoute = QuoteRouteImport.update({
@@ -247,6 +253,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof LoginRoute
   '/look': typeof LookRoute
   '/match': typeof MatchRoute
+  '/quick-request': typeof QuickRequestRoute
   '/quote': typeof QuoteRoute
   '/staff': typeof StaffRoute
   '/studio': typeof StudioRouteWithChildren
@@ -286,6 +293,7 @@ export interface FileRoutesByTo {
   '/login': typeof LoginRoute
   '/look': typeof LookRoute
   '/match': typeof MatchRoute
+  '/quick-request': typeof QuickRequestRoute
   '/quote': typeof QuoteRoute
   '/staff': typeof StaffRoute
   '/transparency': typeof TransparencyRoute
@@ -326,6 +334,7 @@ export interface FileRoutesById {
   '/login': typeof LoginRoute
   '/look': typeof LookRoute
   '/match': typeof MatchRoute
+  '/quick-request': typeof QuickRequestRoute
   '/quote': typeof QuoteRoute
   '/staff': typeof StaffRoute
   '/studio': typeof StudioRouteWithChildren
@@ -368,6 +377,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/look'
     | '/match'
+    | '/quick-request'
     | '/quote'
     | '/staff'
     | '/studio'
@@ -407,6 +417,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/look'
     | '/match'
+    | '/quick-request'
     | '/quote'
     | '/staff'
     | '/transparency'
@@ -446,6 +457,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/look'
     | '/match'
+    | '/quick-request'
     | '/quote'
     | '/staff'
     | '/studio'
@@ -487,6 +499,7 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   LookRoute: typeof LookRoute
   MatchRoute: typeof MatchRoute
+  QuickRequestRoute: typeof QuickRequestRoute
   QuoteRoute: typeof QuoteRoute
   StaffRoute: typeof StaffRoute
   StudioRoute: typeof StudioRouteWithChildren
@@ -544,6 +557,13 @@ declare module '@tanstack/react-router' {
       path: '/match'
       fullPath: '/match'
       preLoaderRoute: typeof MatchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/quick-request': {
+      id: '/quick-request'
+      path: '/quick-request'
+      fullPath: '/quick-request'
+      preLoaderRoute: typeof QuickRequestRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/quote': {
@@ -845,6 +865,7 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   LookRoute: LookRoute,
   MatchRoute: MatchRoute,
+  QuickRequestRoute: QuickRequestRoute,
   QuoteRoute: QuoteRoute,
   StaffRoute: StaffRoute,
   StudioRoute: StudioRouteWithChildren,

@@ -20,7 +20,7 @@ const DEFAULT_CONTENT: HomepageContent = {
   heroTitle: "We build the moments people remember.",
   heroDescription:
     "From weddings and live events to launches and brand films, one team plans the production, builds the room and captures what matters.",
-  heroPrimaryLabel: "Discuss your event",
+  heroPrimaryLabel: "Book a service",
   heroSecondaryLabel: "Watch a film",
   heroWebm: catalogMediaUrl("hero/hero.webm"),
   heroMp4: catalogMediaUrl("hero/hero.mp4"),
@@ -41,7 +41,7 @@ const DEFAULT_CONTENT: HomepageContent = {
     { moment: "After", title: "The story keeps moving.", body: "A film carries the moments worth returning to beyond the room, the event day or the launch itself.", services: ["film"] },
   ],
   closingTitle: "Let’s make your next one unforgettable.",
-  closingPrimaryLabel: "Discuss your event",
+  closingPrimaryLabel: "Book a service",
   closingSecondaryLabel: "Browse the work",
 };
 

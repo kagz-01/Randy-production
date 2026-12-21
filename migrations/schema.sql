@@ -265,6 +265,9 @@ create table if not exists public_enquiries (
   reviewed_by text references profiles(user_id) on delete set null,
   reviewed_at timestamptz,
   availability_confirmed_at timestamptz,
+  request_type text not null default 'event'
+    check (request_type in ('event', 'quick_service')),
+  quick_service text,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   check (email is not null or phone is not null)
@@ -275,6 +278,9 @@ create index if not exists public_enquiries_status_created_idx
 
 create index if not exists public_enquiries_email_idx
   on public_enquiries (lower(email), created_at desc);
+
+create index if not exists public_enquiries_request_type_idx
+  on public_enquiries (request_type, status, created_at desc);
 
 create table if not exists contracts (
   id text primary key,
