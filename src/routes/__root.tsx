@@ -5,6 +5,7 @@ import { AuthProvider } from "@/lib/auth/provider";
 import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { AmbientOrbs } from "@/components/site/fx";
 import { InstallPrompt } from "@/components/install-prompt";
+import { WhatsAppFloat } from "@/components/site/whatsapp-float";
 import { NotFoundPage } from "@/lib/not-found-page";
 import appCss from "../styles.css?url";
 
@@ -56,6 +57,7 @@ function RootDocument() {
         <PreviewHostBridge />
         <AmbientOrbs />
         <InstallPrompt />
+        <WhatsAppFloat />
         <div className="relative min-h-dvh">
           <AuthProvider>
             <Outlet />
