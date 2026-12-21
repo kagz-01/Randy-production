@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowRight, ImagePlus, RotateCcw, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState, type ChangeEvent, type MouseEvent } from "react";
 import { SiteNav } from "@/components/site/nav";
@@ -223,6 +223,13 @@ function EventPlannerPage() {
               When you are ready, carry the brief into Book a Service to choose production and see
               pricing.
             </p>
+            <Link
+              to="/quick-request"
+              className="mt-4 inline-flex min-h-11 items-center gap-2 text-sm text-blue-2 underline-offset-4 hover:underline"
+            >
+              Need just one standalone service instead?
+              <ArrowRight className="size-4" aria-hidden />
+            </Link>
           </div>
           <div className="min-w-[220px] rounded-lg border border-paper/10 bg-ink/60 p-4">
             <p className="text-[10px] uppercase tracking-[0.18em] text-mist">Your working draft</p>

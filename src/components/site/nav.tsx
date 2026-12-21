@@ -13,8 +13,11 @@ const LINKS = [
   { to: "/work", label: "Our Work" },
   { to: "/transparency", label: "Studio Updates" },
   { to: "/quick-request", label: "Book a Service" },
+];
+
+const SUPPORT_LINKS = [
   { to: "/match", label: "Help Me Choose" },
-  { to: "/look", label: "Plan Your Event" },
+  { to: "/look", label: "Plan an Event" },
 ];
 
 const STUDIO_TOOLS = [
@@ -26,7 +29,7 @@ const STUDIO_TOOLS = [
 
 const PUBLIC_LINK_SECTIONS = [
   { label: "Explore", links: LINKS.slice(0, 3) },
-  { label: "Plan", links: LINKS.slice(3) },
+  { label: "Plan", links: [LINKS[3], ...SUPPORT_LINKS] },
 ];
 
 export function SiteNav() {

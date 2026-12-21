@@ -102,6 +102,13 @@ function QuickRequestPage() {
             Choose one service. Add only the details you know. We’ll confirm availability and next
             steps with you.
           </p>
+          <Link
+            to="/quote"
+            className="mt-4 inline-flex min-h-11 items-center gap-2 text-sm text-blue-2 underline-offset-4 hover:underline"
+          >
+            Planning a wedding or larger event instead?
+            <ArrowRight className="size-4" aria-hidden />
+          </Link>
         </header>
 
         {reference ? (

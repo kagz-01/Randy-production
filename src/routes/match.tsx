@@ -114,6 +114,16 @@ function MatchPage() {
             We’ll recommend a package and explain why. Pricing and availability discussions happen
             when you choose Book a Service.
           </p>
+          <div className="mt-5 flex flex-wrap items-center gap-3 rounded-lg border border-paper/10 bg-ink/50 p-3">
+            <p className="flex-1 text-sm text-mist">
+              Need only one shoot, decor, sound or equipment booking?
+            </p>
+            <Link to="/quick-request">
+              <Button variant="line" size="sm" className="min-h-11">
+                Send a quick request
+              </Button>
+            </Link>
+          </div>
         </Reveal>
 
         <div className="mt-9 grid items-start gap-6 lg:grid-cols-[minmax(0,1.05fr)_minmax(20rem,0.95fr)]">

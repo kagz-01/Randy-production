@@ -56,6 +56,7 @@ function TransparencyPage() {
   const [eventsLoading, setEventsLoading] = useState(true);
   const [eventsError, setEventsError] = useState<string | null>(null);
   const [eventsRetry, setEventsRetry] = useState(0);
+  const [activeView, setActiveView] = useState<"events" | "updates">("events");
   const groupedProductions = STATUS_GROUPS.map((group) => ({
     ...group,
     productions: productions
@@ -124,6 +125,37 @@ function TransparencyPage() {
           </p>
         </div>
 
+        <nav
+          className="sticky top-[4.75rem] z-30 -mx-4 mt-7 flex gap-2 border-y border-paper/10 bg-void/95 px-4 py-2 backdrop-blur-xl sm:mx-0 sm:max-w-md sm:rounded-lg sm:border sm:px-2 md:top-[5.25rem]"
+          aria-label="Studio Updates sections"
+        >
+          <button
+            type="button"
+            aria-pressed={activeView === "events"}
+            onClick={() => setActiveView("events")}
+            className={`min-h-11 flex-1 rounded-md px-3 text-sm transition-colors ${
+              activeView === "events"
+                ? "bg-paper text-void"
+                : "border border-paper/10 text-mist hover:text-paper"
+            }`}
+          >
+            Events
+          </button>
+          <button
+            type="button"
+            aria-pressed={activeView === "updates"}
+            onClick={() => setActiveView("updates")}
+            className={`min-h-11 flex-1 rounded-md px-3 text-sm transition-colors ${
+              activeView === "updates"
+                ? "bg-paper text-void"
+                : "border border-paper/10 text-mist hover:text-paper"
+            }`}
+          >
+            Production updates
+          </button>
+        </nav>
+
+        {activeView === "events" ? (
         <section
           className="mt-12 border-t border-paper/10 pt-5"
           aria-labelledby="upcoming-events-heading"
@@ -295,7 +327,9 @@ function TransparencyPage() {
             </ul>
           ) : null}
         </section>
+        ) : null}
 
+        {activeView === "updates" ? (
         <section className="mt-12 border-t border-paper/10 pt-5">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
@@ -360,6 +394,7 @@ function TransparencyPage() {
               )
             : null}
         </section>
+        ) : null}
 
         <aside className="mt-12 rounded-xl border border-paper/10 bg-ink/60 p-5 md:p-7">
           <p className="text-sm leading-relaxed text-mist">
@@ -375,10 +410,10 @@ function TransparencyPage() {
               <ArrowRight className="size-4" />
             </Link>
             <Link
-              to="/quote"
+              to="/quick-request"
               className="inline-flex min-h-11 items-center rounded-md bg-blue px-5 text-sm font-medium text-paper transition-colors hover:bg-blue-2"
             >
-              Plan your event
+              Book a service
             </Link>
           </div>
         </aside>
