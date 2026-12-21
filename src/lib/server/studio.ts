@@ -64,12 +64,6 @@ export type JobInput = Pick<
 
 export type ProductionJobInput = JobInput & { client_user_id?: string | null };
 
-export type ClientAccountRow = {
-  user_id: string;
-  display_name: string;
-  email: string;
-};
-
 export type CueRow = {
   id: string;
   job_id: string;
@@ -273,6 +267,19 @@ export type ProfileRow = {
   user_id: string;
   display_name: string | null;
   role: string;
+};
+
+export type ClientAccountRow = {
+  user_id: string;
+  display_name: string;
+  email: string;
+  email_verified: boolean;
+  phone: string;
+  alternate_phone: string;
+  organization_name: string;
+  preferred_contact: "email" | "phone" | "whatsapp";
+  billing_address: string;
+  created_at: string;
 };
 
 export type StudioProfile = {
@@ -614,20 +621,6 @@ export const listPipeline = createServerFn({ method: "GET" })
     await requireStaff(context.userId);
     const sql = await getSql();
     return sql<JobRow>`select * from jobs order by created_at desc`;
-  });
-
-export const listClientAccounts = createServerFn({ method: "GET" })
-  .middleware([authMiddleware])
-  .handler(async ({ context }) => {
-    await requireStaff(context.userId);
-    const sql = await getSql();
-    return sql<ClientAccountRow>`
-      select p.user_id, coalesce(p.display_name, u.name, u.email) as display_name, u.email
-      from profiles p
-      join "user" u on u.id = p.user_id
-      where p.role = 'client' and u."emailVerified" = true
-      order by coalesce(p.display_name, u.name, u.email)
-    `;
   });
 
 async function getLatestPaymentPlan(sql: Awaited<ReturnType<typeof getSql>>, jobId: string) {
@@ -1528,6 +1521,29 @@ export const getClientProfile = createServerFn({ method: "GET" })
     `;
     if (!profile[0]) throw new Error("Client profile not found.");
     return profile[0];
+  });
+
+export const listClientAccounts = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    await requireAdminPermission(context.userId, "people.read");
+    const sql = await getSql();
+    return sql<ClientAccountRow>`
+      select p.user_id,
+        coalesce(p.display_name, u.name, '') as display_name,
+        u.email,
+        coalesce(u."emailVerified", false) as email_verified,
+        coalesce(p.phone, '') as phone,
+        coalesce(p.alternate_phone, '') as alternate_phone,
+        coalesce(p.organization_name, '') as organization_name,
+        coalesce(p.preferred_contact, 'email') as preferred_contact,
+        coalesce(p.billing_address, '') as billing_address,
+        p.created_at::text as created_at
+      from profiles p
+      join "user" u on u.id = p.user_id
+      where p.role = 'client'
+      order by lower(coalesce(p.display_name, u.name, u.email)), u.email
+    `;
   });
 
 export const saveClientProfile = createServerFn({ method: "POST" })

@@ -12,7 +12,6 @@ const STATUS_OPTIONS: { value: PublicEnquiryRow["status"]; label: string }[] = [
   { value: "new", label: "New enquiry" },
   { value: "reviewed", label: "Reviewed" },
   { value: "availability_confirmed", label: "Availability confirmed" },
-  { value: "quote_ready", label: "Quote handed to client" },
   { value: "cancelled", label: "Cancelled" },
   { value: "archived", label: "Archived" },
 ];

@@ -51,12 +51,14 @@ import {
   getPaymentAvailability,
   issueMilestoneInvoice,
   listCrew,
+  listClientAccounts,
   listPipeline,
   listReceipts,
   listTeamInvites,
   proposePaymentAgreement,
   setJobShowcase,
   type CrewRow,
+  type ClientAccountRow,
   type JobRow,
   type PaymentAgreementRow,
   type PaymentMilestoneWithInvoiceRow,
@@ -192,6 +194,7 @@ function AdminDashboard() {
   const { user, isPending: authPending } = useCurrentUserState();
   const [activeTab, setActiveTab] = useState<AdminTabKey>("overview");
   const [crew, setCrew] = useState<CrewRow[]>([]);
+  const [clients, setClients] = useState<ClientAccountRow[]>([]);
   const [jobs, setJobs] = useState<JobRow[]>([]);
   const [receipts, setReceipts] = useState<ReceiptRow[]>([]);
   const [invites, setInvites] = useState<TeamInvite[]>([]);
@@ -216,13 +219,15 @@ function AdminDashboard() {
     setLoading(true);
     setLoadError(null);
     try {
-      const [crewRows, jobRows, receiptRows, inviteRows] = await Promise.all([
+      const [crewRows, clientRows, jobRows, receiptRows, inviteRows] = await Promise.all([
         listCrew(),
+        listClientAccounts(),
         listPipeline(),
         listReceipts(),
         listTeamInvites(),
       ]);
       setCrew(crewRows);
+      setClients(clientRows);
       setJobs(jobRows);
       setReceipts(receiptRows);
       setInvites(inviteRows.map(mapInvite));
@@ -627,6 +632,7 @@ function AdminDashboard() {
               {activeTab === "people" ? (
                 <PeopleTab
                   crew={crew}
+                  clients={clients}
                   invites={invites}
                   inviteLink={inviteLink}
                   form={form}
@@ -1301,6 +1307,7 @@ function PortfolioStatus({ status }: { status: string }) {
 
 function PeopleTab({
   crew,
+  clients,
   invites,
   inviteLink,
   form,
@@ -1312,6 +1319,7 @@ function PeopleTab({
   onRevoke,
 }: {
   crew: CrewRow[];
+  clients: ClientAccountRow[];
   invites: TeamInvite[];
   inviteLink: string | null;
   form: {
@@ -1337,6 +1345,62 @@ function PeopleTab({
   return (
     <div className="space-y-6">
       <AccessManagementPanel />
+
+      <section className="rounded-xl border border-paper/10 bg-ink/75 p-5 md:p-6">
+        <SectionHeading
+          eyebrow="Client accounts"
+          title="Client directory"
+          count={`${clients.length} total`}
+        />
+        {clients.length ? (
+          <ul className="mt-4 divide-y divide-paper/10">
+            {clients.map((client) => (
+              <li key={client.user_id} className="py-4 first:pt-1">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="font-medium text-paper">
+                      {client.display_name || client.email}
+                    </p>
+                    {client.organization_name ? (
+                      <p className="mt-1 text-xs text-mist">{client.organization_name}</p>
+                    ) : null}
+                    <p className="mt-1 break-all text-xs text-mist">{client.email}</p>
+                    {client.phone ? (
+                      <p className="mt-1 text-xs text-mist">{client.phone}</p>
+                    ) : null}
+                    {client.alternate_phone ? (
+                      <p className="mt-1 text-xs text-mist">
+                        Alternate: {client.alternate_phone}
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <span className="rounded-full border border-paper/10 px-2.5 py-1 text-[10px] uppercase tracking-[0.12em] text-mist">
+                      Prefers {client.preferred_contact}
+                    </span>
+                    <span className={`rounded-full border px-2.5 py-1 text-[10px] uppercase tracking-[0.12em] ${
+                      client.email_verified
+                        ? "border-emerald-300/20 bg-emerald-300/5 text-emerald-100"
+                        : "border-amber-300/20 bg-amber-300/5 text-amber-100"
+                    }`}>
+                      {client.email_verified ? "Verified" : "Email unverified"}
+                    </span>
+                  </div>
+                </div>
+                {client.billing_address ? (
+                  <p className="mt-3 rounded-lg border border-paper/10 bg-void/30 p-3 text-xs leading-relaxed text-mist">
+                    Billing: {client.billing_address}
+                  </p>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-4 text-sm text-mist">
+            No client accounts have been created or signed in yet.
+          </p>
+        )}
+      </section>
 
       <section className="grid gap-4 xl:grid-cols-[0.8fr_1.2fr]">
         <div id="new-invite" className="rounded-xl border border-paper/10 bg-ink/75 p-5 md:p-6">
