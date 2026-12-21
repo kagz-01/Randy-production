@@ -111,11 +111,12 @@ const EVENT_GROUPS: { label: string; description: string; events: EventType[] }[
   {
     label: "Live & media",
     description: "Public shows, press moments and content production",
-    events: ["concert", "press", "campaign", "film"],
+    events: ["concert", "press", "campaign", "film", "other"],
   },
 ];
 
 const EVENT_DESCRIPTIONS: Record<EventType, string> = {
+  other: "An unusual, custom or not-listed occasion",
   traditional: "Ruracio and family gatherings",
   wedding: "Ceremony, reception and guest experience",
   birthday: "Milestones and private celebrations",
@@ -225,6 +226,7 @@ function QuotePage() {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [message, setMessage] = useState(search.message ?? "");
+  const [customOccasion, setCustomOccasion] = useState("");
   const [plannerHandoffNotice, setPlannerHandoffNotice] = useState<"loaded" | "error" | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [draftRestored, setDraftRestored] = useState(false);
@@ -391,7 +393,10 @@ function QuotePage() {
           venue,
           date,
           title: title || undefined,
-          message: message || undefined,
+          message: [
+            customOccasion.trim() ? `Custom occasion or request: ${customOccasion.trim()}` : null,
+            message.trim() || null,
+          ].filter(Boolean).join("\n") || undefined,
         },
       });
       try {
@@ -640,6 +645,17 @@ function QuotePage() {
                   </div>
                 </div>
               </div>
+
+              <Field label="Is your occasion or request not listed?" hint="Optional — explain it in your own words">
+                <textarea
+                  value={customOccasion}
+                  maxLength={500}
+                  onChange={(event) => setCustomOccasion(event.target.value)}
+                  placeholder="Describe a custom occasion, unusual service, location or request."
+                  aria-label="Custom occasion or request"
+                  className="mt-2 min-h-24 w-full resize-y rounded-md border border-paper/10 bg-void/60 p-4 text-sm text-paper outline-none transition-colors placeholder:text-mist/80 focus:border-blue-2/60 focus:ring-2 focus:ring-blue/20"
+                />
+              </Field>
 
               <div className="mt-8 grid gap-6 sm:grid-cols-2">
                 <Field label="Expected attendance" hint="Select the closest guest range">

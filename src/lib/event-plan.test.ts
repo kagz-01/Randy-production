@@ -21,6 +21,7 @@ describe("event planner draft", () => {
       venueName: "KICC",
       objective: "Make the product reveal memorable.",
       creativeNotes: "Warm light around the launch wall.",
+      customNeed: "We also need a custom broadcast rehearsal.",
       moodId: "dramatic" as const,
       focalPoints: [{ kind: "stage" as const, x: 52.5, y: 33 }],
     };
@@ -76,6 +77,7 @@ describe("buildEventPlanHandoff", () => {
       venueName: "Nairobi Arboretum",
       objective: "A relaxed outdoor ceremony.",
       creativeNotes: "Keep a covered plan for rain.",
+      customNeed: "We need a custom broadcast rehearsal.",
       moodId: "garden",
       focalPoints: [{ kind: "welcome", x: 20, y: 45 }],
     });
@@ -102,6 +104,7 @@ describe("buildEventPlanHandoff", () => {
     assert.match(restoredDetails?.message ?? "", /A relaxed outdoor ceremony/);
     assert.match(restoredDetails?.message ?? "", /covered plan for rain/);
     assert.match(restoredDetails?.message ?? "", /Guest welcome/);
+    assert.match(restoredDetails?.message ?? "", /custom broadcast rehearsal/i);
     assert.match(restoredDetails?.message ?? "", /not a confirmed floor plan/);
   });
 

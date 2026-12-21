@@ -26,6 +26,7 @@ export type EventPlanFocalPointId = (typeof EVENT_PLAN_FOCAL_POINTS)[number]["id
 export type EventPlanDraft = {
   eventType: EventType;
   guests: number;
+  customNeed: string;
   title: string;
   eventDate: string;
   venueName: string;
@@ -39,6 +40,7 @@ export type EventPlanDraft = {
 export const DEFAULT_EVENT_PLAN: EventPlanDraft = {
   eventType: "wedding",
   guests: 150,
+  customNeed: "",
   title: "",
   eventDate: "",
   venueName: "",
@@ -89,6 +91,7 @@ export function parseEventPlanDraft(serialized: string | null): EventPlanDraft |
   const title = boundedText(value.title, 100);
   const eventDate = boundedText(value.eventDate, 10);
   const venueName = boundedText(value.venueName, 140);
+  const customNeed = boundedText(value.customNeed ?? "", 500);
   const objective = boundedText(value.objective, 400);
   const creativeNotes = boundedText(value.creativeNotes, 1200);
   if (
@@ -98,6 +101,7 @@ export function parseEventPlanDraft(serialized: string | null): EventPlanDraft |
     title === null ||
     eventDate === null ||
     venueName === null ||
+    customNeed === null ||
     objective === null ||
     creativeNotes === null ||
     (eventDate !== "" && !isValidEventDate(eventDate))
@@ -138,6 +142,7 @@ export function parseEventPlanDraft(serialized: string | null): EventPlanDraft |
   return {
     eventType,
     guests,
+    customNeed,
     title,
     eventDate,
     venueName,
@@ -161,6 +166,7 @@ export function buildEventPlanHandoff(plan: EventPlanDraft) {
     `Visual direction: ${mood.label}.`,
     plan.objective ? `What matters most: ${plan.objective}` : "",
     plan.creativeNotes ? `Creative and practical notes: ${plan.creativeNotes}` : "",
+    plan.customNeed ? `Custom need or request: ${plan.customNeed}` : "",
     focalPointLabels.length ? `Room focal points: ${focalPointLabels.join(", ")}.` : "",
     "The visual is a planning reference, not a confirmed floor plan or production rendering.",
   ].filter(Boolean).join("\n");

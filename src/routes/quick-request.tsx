@@ -20,6 +20,7 @@ const QUICK_SERVICES = [
   "Stage setup",
   "Styling",
   "Equipment booking",
+  "Something else",
 ] as const;
 
 type QuickService = (typeof QUICK_SERVICES)[number];
@@ -36,6 +37,7 @@ function QuickRequestPage() {
   const [date, setDate] = useState("");
   const [location, setLocation] = useState("");
   const [message, setMessage] = useState("");
+  const [customService, setCustomService] = useState("");
   const [clientName, setClientName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -48,6 +50,10 @@ function QuickRequestPage() {
     setError(null);
     if (!service) {
       setError("Choose the service you need.");
+      return;
+    }
+    if (service === "Something else" && !customService.trim()) {
+      setError("Describe the service you need.");
       return;
     }
     if (!clientName.trim()) {
@@ -68,7 +74,12 @@ function QuickRequestPage() {
           service,
           date: date || undefined,
           location: location.trim() || undefined,
-          message: message.trim() || undefined,
+          message: [
+            service === "Something else" && customService.trim()
+              ? `Custom service: ${customService.trim()}`
+              : null,
+            message.trim() || null,
+          ].filter(Boolean).join("\n"),
         },
       });
       setReference(result.reference);
@@ -158,6 +169,19 @@ function QuickRequestPage() {
                 })}
               </div>
             </fieldset>
+
+            {service === "Something else" ? (
+              <label className="grid gap-2 text-sm text-mist">
+                Tell us what you need
+                <Input
+                  value={customService}
+                  maxLength={200}
+                  onChange={(event) => setCustomService(event.target.value)}
+                  placeholder="Describe the service or request"
+                  className="h-12"
+                />
+              </label>
+            ) : null}
 
             <div className="grid gap-4 sm:grid-cols-2">
               <label className="grid gap-2 text-sm text-mist">

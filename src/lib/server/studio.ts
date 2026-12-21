@@ -2241,6 +2241,7 @@ const quickServiceInputSchema = z.object({
     "Stage setup",
     "Styling",
     "Equipment booking",
+    "Something else",
   ]),
   date: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]).optional(),
   location: z.string().trim().max(240).optional(),
@@ -2290,7 +2291,9 @@ export const submitQuickServiceEnquiry = createServerFn({ method: "POST" })
                 : "film"},
         ${data.location?.trim() || null},
         ${data.date?.trim() || null},
-        ${data.service},
+        ${data.service === "Something else"
+          ? "Custom request"
+          : data.service},
         ${data.message?.trim() || null},
         0, '[]'::jsonb,
         'quick_service', ${data.service}

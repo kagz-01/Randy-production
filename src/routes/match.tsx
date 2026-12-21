@@ -49,6 +49,7 @@ function MatchPage() {
   const [venueType, setVenueType] = useState<VenueType>("hall");
   const [focus, setFocus] = useState<PackageFocus>("full-production");
   const [weddingWeekend, setWeddingWeekend] = useState(false);
+  const [customNeed, setCustomNeed] = useState("");
   const [result, setResult] = useState<PackageRecommendation | null>(null);
   const [knowledge, setKnowledge] = useState<KnowledgeAssistantResult | null>(null);
   const [knowledgeLoading, setKnowledgeLoading] = useState(false);
@@ -237,6 +238,20 @@ function MatchPage() {
                 </div>
               </fieldset>
 
+              <label className="mt-6 grid gap-2 text-sm text-mist">
+                Something else or not listed?
+                <textarea
+                  value={customNeed}
+                  maxLength={500}
+                  onChange={(event) => {
+                    setCustomNeed(event.target.value);
+                    clearRecommendation();
+                  }}
+                  placeholder="Describe the need in your own words."
+                  className="min-h-24 w-full resize-y rounded-md border border-paper/10 bg-void/60 p-4 text-sm text-paper outline-none placeholder:text-mist/80 focus:border-blue-2/60 focus:ring-2 focus:ring-blue/20"
+                />
+              </label>
+
               {["wedding", "traditional"].includes(eventType) ? (
                 <label className="mt-5 flex min-h-11 cursor-pointer items-start gap-3 text-sm text-paper">
                   <input
@@ -401,6 +416,7 @@ function MatchPage() {
                       tier: result.tier,
                       venueType,
                       services: result.services.join(","),
+                      message: customNeed.trim() || undefined,
                     }}
                     className="mt-6 block"
                   >

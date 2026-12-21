@@ -1,6 +1,7 @@
 export type ServiceKey = "film" | "brand" | "stage" | "sound" | "decor";
 export type VenueType = "studio" | "hall" | "garden" | "church" | "warehouse";
 export type EventType =
+  | "other"
   | "traditional"
   | "wedding"
   | "birthday"
@@ -36,6 +37,7 @@ export const SERVICES: {
 ];
 
 export const EVENT_TYPES: { key: EventType; label: string; base: number }[] = [
+  { key: "other", label: "Other / not listed", base: 120000 },
   { key: "traditional", label: "Traditional · ruracio", base: 95000 },
   { key: "wedding", label: "White wedding", base: 140000 },
   { key: "birthday", label: "Birthday · milestone", base: 65000 },

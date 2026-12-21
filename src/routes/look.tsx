@@ -336,6 +336,16 @@ function EventPlannerPage() {
                     className="h-12"
                   />
                 </PlannerField>
+                <PlannerField label="Something else or not listed?" hint="Optional">
+                  <textarea
+                    value={plan.customNeed}
+                    maxLength={500}
+                    onChange={(event) => updatePlan("customNeed", event.target.value)}
+                    placeholder="Describe a custom occasion, unusual service or request in your own words."
+                    aria-label="Something else or not listed"
+                    className="mt-2 min-h-24 w-full resize-y rounded-md border border-paper/10 bg-void/60 p-4 text-sm text-paper outline-none transition-colors placeholder:text-mist/80 focus:border-blue-2/60 focus:ring-2 focus:ring-blue/20"
+                  />
+                </PlannerField>
               </div>
             </section>
 
