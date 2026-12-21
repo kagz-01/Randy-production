@@ -1,6 +1,6 @@
 import { Link, useLocation } from "@tanstack/react-router";
-import { Menu, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { ChevronDown, Menu, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { SignOutButton, UserButton } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
 import { getMe } from "@/lib/server/studio";
@@ -29,13 +29,16 @@ const STUDIO_TOOLS = [
 
 const PUBLIC_LINK_SECTIONS = [
   { label: "Explore", links: LINKS.slice(0, 3) },
-  { label: "Plan", links: [LINKS[3], ...SUPPORT_LINKS] },
+  { label: "Book", links: [LINKS[3]] },
+  { label: "Plan & Tools", links: SUPPORT_LINKS },
 ];
 
 export function SiteNav() {
   const [open, setOpen] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [role, setRole] = useState<string | null>(null);
+  const toolsRef = useRef<HTMLDivElement>(null);
   const { user, isPending } = useCurrentUserState();
   const userId = user?.id;
   const pathname = useLocation({ select: (location) => location.pathname });
@@ -80,7 +83,26 @@ export function SiteNav() {
 
   useEffect(() => {
     setOpen(false);
+    setToolsOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    if (!toolsOpen) return;
+    const closeOnOutside = (event: PointerEvent) => {
+      if (toolsRef.current && !toolsRef.current.contains(event.target as Node)) {
+        setToolsOpen(false);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setToolsOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnOutside);
+    window.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutside);
+      window.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [toolsOpen]);
 
   useEffect(() => {
     if (!open) return;
@@ -130,6 +152,41 @@ export function SiteNav() {
                 {l.label}
               </Link>
             ))}
+            <div ref={toolsRef} className="relative">
+              <button
+                type="button"
+                aria-haspopup="menu"
+                aria-expanded={toolsOpen}
+                onClick={() => setToolsOpen((current) => !current)}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-[10px] font-medium uppercase tracking-[0.18em] text-mist transition-colors hover:bg-paper/4 hover:text-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2"
+              >
+                Plan &amp; Tools
+                <ChevronDown
+                  className={cn("size-3.5 transition-transform", toolsOpen && "rotate-180")}
+                  aria-hidden="true"
+                />
+              </button>
+              {toolsOpen ? (
+                <div
+                  role="menu"
+                  aria-label="Planning tools"
+                  className="absolute right-0 top-[calc(100%+0.75rem)] w-64 overflow-hidden rounded-xl border border-paper/10 bg-ink/98 p-2 shadow-[0_18px_50px_rgba(0,0,0,0.38)] backdrop-blur-xl"
+                >
+                  {SUPPORT_LINKS.map((link) => (
+                    <Link
+                      key={link.to}
+                      to={link.to}
+                      role="menuitem"
+                      onClick={() => setToolsOpen(false)}
+                      className="flex min-h-12 items-center justify-between rounded-lg px-3 text-sm text-paper/80 transition-colors hover:bg-paper/6 hover:text-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2"
+                    >
+                      {link.label}
+                      <span aria-hidden className="text-mist/60">→</span>
+                    </Link>
+                  ))}
+                </div>
+              ) : null}
+            </div>
           </nav>
         ) : null}
 
