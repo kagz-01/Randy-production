@@ -6,6 +6,7 @@ import { PreviewHostBridge } from "@/components/preview-host-bridge";
 import { AmbientOrbs } from "@/components/site/fx";
 import { InstallPrompt } from "@/components/install-prompt";
 import { WhatsAppFloat } from "@/components/site/whatsapp-float";
+import { PreviewRoleSwitcher } from "@/components/preview-role-switcher";
 import { NotFoundPage } from "@/lib/not-found-page";
 import appCss from "../styles.css?url";
 
@@ -58,6 +59,7 @@ function RootDocument() {
         <AmbientOrbs />
         <InstallPrompt />
         <WhatsAppFloat />
+        <PreviewRoleSwitcher />
         <div className="relative min-h-dvh">
           <AuthProvider>
             <Outlet />

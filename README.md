@@ -243,6 +243,20 @@ npm run dev:fixtures -- staff
 npm run dev:fixtures -- admin
 ```
 
+To preview all three dashboards simultaneously, run these in separate terminals:
+
+```sh
+npm run preview:admin
+npm run preview:staff
+npm run preview:client
+```
+
+Open:
+
+- Admin: `http://localhost:8080/admin`
+- Staff: `http://localhost:8081/staff`
+- Client: `http://localhost:8082/portal`
+
 Fixture mode is limited to development and uses an in-memory database with
 external integrations disabled. It requires the fixture guard conditions in
 `src/lib/env.server.ts`; it is not a production authentication bypass and must

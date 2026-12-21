@@ -9,6 +9,9 @@
   "scripts": {
     "dev": "node scripts/with-app-env.mjs vite dev --host 0.0.0.0 --port 8080",
     "dev:fixtures": "node scripts/dev-fixtures.mjs",
+    "preview:admin": "node scripts/dev-fixtures.mjs admin 8080",
+    "preview:staff": "node scripts/dev-fixtures.mjs staff 8081",
+    "preview:client": "node scripts/dev-fixtures.mjs client 8082",
     "build": "npm run check:catalog && node scripts/with-app-env.mjs vite build && npm run db:migrate",
     "db:migrate": "node scripts/migrate.mjs",
     "db:bootstrap": "node scripts/bootstrap-db.mjs",
