@@ -51,7 +51,15 @@ function ClientProfile() {
   }, [roleRetry, userId]);
 
   useEffect(() => {
-    if (!userId || user?.isDevFallback) return;
+    if (!userId) return;
+    if (user?.isDevFallback) {
+      setForm((current) => ({
+        ...current,
+        displayName: current.displayName || "Randy Production",
+      }));
+      setProfileLoaded(true);
+      return;
+    }
     let active = true;
     getClientProfile()
       .then((profile) => {

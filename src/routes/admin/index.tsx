@@ -52,6 +52,7 @@ import {
   issueMilestoneInvoice,
   listCrew,
   listClientAccounts,
+  listPublicEnquiries,
   listPipeline,
   listReceipts,
   listTeamInvites,
@@ -94,6 +95,7 @@ type TeamInvite = {
 type AdminMetrics = {
   activeCrew: number;
   pendingInvites: number;
+  openEnquiries: number;
   liveJobs: number;
   confirmedValue: number;
   paidValue: number;
@@ -195,6 +197,7 @@ function AdminDashboard() {
   const [activeTab, setActiveTab] = useState<AdminTabKey>("overview");
   const [crew, setCrew] = useState<CrewRow[]>([]);
   const [clients, setClients] = useState<ClientAccountRow[]>([]);
+  const [openEnquiries, setOpenEnquiries] = useState(0);
   const [jobs, setJobs] = useState<JobRow[]>([]);
   const [receipts, setReceipts] = useState<ReceiptRow[]>([]);
   const [invites, setInvites] = useState<TeamInvite[]>([]);
@@ -219,18 +222,24 @@ function AdminDashboard() {
     setLoading(true);
     setLoadError(null);
     try {
-      const [crewRows, clientRows, jobRows, receiptRows, inviteRows] = await Promise.all([
+      const [crewRows, clientRows, jobRows, receiptRows, inviteRows, enquiryRows] = await Promise.all([
         listCrew(),
         listClientAccounts(),
         listPipeline(),
         listReceipts(),
         listTeamInvites(),
+        listPublicEnquiries(),
       ]);
       setCrew(crewRows);
       setClients(clientRows);
       setJobs(jobRows);
       setReceipts(receiptRows);
       setInvites(inviteRows.map(mapInvite));
+      setOpenEnquiries(
+        enquiryRows.filter((enquiry) =>
+          ["new", "reviewed", "availability_confirmed"].includes(enquiry.status),
+        ).length,
+      );
     } catch (error) {
       console.error("[admin-dashboard] Could not load dashboard data", error);
       setLoadError("We couldn’t load the admin workspace. Check your connection and try again.");
@@ -303,6 +312,7 @@ function AdminDashboard() {
     return {
       activeCrew,
       pendingInvites,
+      openEnquiries,
       liveJobs: liveJobs.length,
       confirmedValue,
       paidValue,
@@ -311,7 +321,7 @@ function AdminDashboard() {
       attentionJobs,
       totalPeople: crew.length + invites.length,
     };
-  }, [crew, invites, jobs, receipts]);
+  }, [crew, invites, jobs, receipts, openEnquiries]);
 
   async function addInvite(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -758,7 +768,7 @@ function OverviewTab({
         <MetricCard
           label="Jobs to review"
           value={String(metrics.attentionJobs.length)}
-          detail={`${pastEventCount} past date · ${openLeadCount} open leads · ${bookingGapCount} booking gaps`}
+          detail={`${metrics.openEnquiries} open enquiries · ${pastEventCount} past date · ${openLeadCount} open leads · ${bookingGapCount} booking gaps`}
           icon={AlertCircle}
           tone={metrics.attentionJobs.length > 0 ? "amber" : "neutral"}
         />

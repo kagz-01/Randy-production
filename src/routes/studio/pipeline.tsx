@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } fro
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PublicEnquiriesPanel } from "@/components/admin/public-enquiries-panel";
 import { EVENT_TYPES, SERVICES, TIERS } from "@/data/catalog";
 import { hasProductionVenue, summarizeJobCommandBoard } from "@/lib/job-command-board";
 import {
@@ -101,6 +102,7 @@ function PipelinePage() {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [activeView, setActiveView] = useState<"jobs" | "enquiries">("jobs");
   const [newJob, setNewJob] = useState<JobDraft>(EMPTY_JOB_DRAFT);
   const [editingJobId, setEditingJobId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<JobDraft>(EMPTY_JOB_DRAFT);
@@ -217,6 +219,42 @@ function PipelinePage() {
         </div>
       </div>
 
+      <nav
+        aria-label="Production views"
+        className="mt-6 grid grid-cols-2 gap-2 rounded-xl border border-paper/10 bg-ink/50 p-1 sm:max-w-md"
+      >
+        <button
+          type="button"
+          aria-pressed={activeView === "jobs"}
+          onClick={() => setActiveView("jobs")}
+          className={`min-h-11 rounded-lg px-3 text-sm font-medium transition-colors ${
+            activeView === "jobs"
+              ? "bg-paper text-void"
+              : "text-mist hover:bg-paper/5 hover:text-paper"
+          }`}
+        >
+          Production jobs
+        </button>
+        <button
+          type="button"
+          aria-pressed={activeView === "enquiries"}
+          onClick={() => setActiveView("enquiries")}
+          className={`min-h-11 rounded-lg px-3 text-sm font-medium transition-colors ${
+            activeView === "enquiries"
+              ? "bg-paper text-void"
+              : "text-mist hover:bg-paper/5 hover:text-paper"
+          }`}
+        >
+          Public enquiries
+        </button>
+      </nav>
+
+      {activeView === "enquiries" ? (
+        <div className="mt-7">
+          <PublicEnquiriesPanel />
+        </div>
+      ) : (
+        <>
       {loadError ? (
         <p role="alert" className="mt-5 text-sm text-red-300">{loadError}</p>
       ) : null}
@@ -393,6 +431,8 @@ function PipelinePage() {
           );
         })}
       </div>
+        </>
+      )}
     </main>
   );
 }

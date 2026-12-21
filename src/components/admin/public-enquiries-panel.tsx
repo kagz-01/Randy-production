@@ -62,7 +62,7 @@ export function PublicEnquiriesPanel() {
         <div>
           <p className="eyebrow text-blue-2">Public enquiries</p>
           <h2 id="public-enquiries-heading" className="mt-2 font-sans text-2xl font-semibold">
-            Event discussions
+            Event &amp; service enquiries
           </h2>
           <p className="mt-2 max-w-2xl text-sm text-mist">
             Review anonymous requests first. Confirm availability before asking the client to create an account and claim the proposal.
