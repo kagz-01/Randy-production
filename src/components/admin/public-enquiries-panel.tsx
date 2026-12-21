@@ -22,6 +22,7 @@ export function PublicEnquiriesPanel() {
   const [loading, setLoading] = useState(true);
   const [savingId, setSavingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [staffNotes, setStaffNotes] = useState<Record<string, string>>({});
 
   async function load() {
     setLoading(true);
@@ -127,13 +128,34 @@ export function PublicEnquiriesPanel() {
                   {enquiry.message}
                 </p>
               ) : null}
+              <label className="mt-4 grid gap-1.5 text-xs text-mist">
+                Internal team note
+                <textarea
+                  value={staffNotes[enquiry.id] ?? enquiry.staff_notes ?? ""}
+                  maxLength={4000}
+                  onChange={(event) =>
+                    setStaffNotes((current) => ({
+                      ...current,
+                      [enquiry.id]: event.target.value,
+                    }))
+                  }
+                  placeholder="Availability, call-back details or next action"
+                  className="min-h-20 resize-y rounded-lg border border-paper/10 bg-void/50 p-3 text-sm text-paper"
+                />
+              </label>
               <div className="mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-paper/10 pt-4">
                 <label className="grid gap-1.5 text-xs text-mist">
                   Status
                   <select
                     value={enquiry.status}
                     disabled={savingId === enquiry.id || enquiry.status === "quote_ready" || enquiry.status === "archived"}
-                    onChange={(event) => void updateStatus(enquiry, event.target.value as PublicEnquiryRow["status"])}
+                    onChange={(event) =>
+                      void updateStatus(
+                        enquiry,
+                        event.target.value as PublicEnquiryRow["status"],
+                        staffNotes[enquiry.id] ?? enquiry.staff_notes ?? undefined,
+                      )
+                    }
                     className="min-h-11 min-w-52 rounded-lg border border-paper/15 bg-void px-3 text-sm text-paper"
                   >
                     {STATUS_OPTIONS.map((option) => (

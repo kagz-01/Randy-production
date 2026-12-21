@@ -450,3 +450,47 @@ test("quick service enquiry migration separates simple requests from events", as
     await db.close();
   }
 });
+
+test("client profile migration adds operational contact fields idempotently", async () => {
+  const db = new PGlite();
+  await db.waitReady;
+  try {
+    await db.exec(
+      `create table profiles (
+        user_id text primary key,
+        display_name text,
+        phone text not null default '',
+        bio text not null default ''
+      )`,
+    );
+    const migration = await readFile(join(migrationsDir, "0009_client_profile_fields.sql"), "utf8");
+    await db.exec(migration);
+    await db.exec(migration);
+
+    await db.query(
+      `insert into profiles (
+        user_id, display_name, organization_name, alternate_phone,
+        preferred_contact, billing_address
+      ) values (
+        'client_1', 'Mia Client', 'Mia Events Ltd', '+254700000000',
+        'whatsapp', 'Nairobi, Kenya'
+      )`,
+    );
+    const profile = await db.query(
+      `select organization_name, alternate_phone, preferred_contact, billing_address
+       from profiles where user_id = 'client_1'`,
+    );
+    assert.equal(profile.rows[0].organization_name, "Mia Events Ltd");
+    assert.equal(profile.rows[0].preferred_contact, "whatsapp");
+
+    await assert.rejects(
+      db.query(
+        `update profiles set preferred_contact = 'carrier_pigeon'
+         where user_id = 'client_1'`,
+      ),
+      /check constraint/i,
+    );
+  } finally {
+    await db.close();
+  }
+});

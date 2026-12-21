@@ -68,6 +68,11 @@ create table if not exists profiles (
   team text not null default '',
   phone text not null default '',
   bio text not null default '',
+  organization_name text not null default '',
+  alternate_phone text not null default '',
+  preferred_contact text not null default 'email'
+    check (preferred_contact in ('email', 'phone', 'whatsapp')),
+  billing_address text not null default '',
   avatar_data bytea,
   avatar_content_type text
 );

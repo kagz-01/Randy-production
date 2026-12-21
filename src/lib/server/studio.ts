@@ -289,6 +289,18 @@ export type StudioProfile = {
   avatar_data_url: string | null;
 };
 
+export type ClientProfile = {
+  user_id: string;
+  email: string | null;
+  email_verified: boolean;
+  display_name: string;
+  phone: string;
+  organization_name: string;
+  alternate_phone: string;
+  preferred_contact: "email" | "phone" | "whatsapp";
+  billing_address: string;
+};
+
 export type TeamInviteRow = {
   id: string;
   email: string;
@@ -1495,6 +1507,81 @@ export const getMe = createServerFn({ method: "GET" })
     return ensureProfile(context.userId);
   });
 
+export const getClientProfile = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    const sql = await getSql();
+    await ensureProfile(context.userId);
+    const profile = await sql<ClientProfile>`
+      select p.user_id,
+        u.email,
+        coalesce(u."emailVerified", false) as email_verified,
+        coalesce(p.display_name, u.name, '') as display_name,
+        coalesce(p.phone, '') as phone,
+        coalesce(p.organization_name, '') as organization_name,
+        coalesce(p.alternate_phone, '') as alternate_phone,
+        coalesce(p.preferred_contact, 'email') as preferred_contact,
+        coalesce(p.billing_address, '') as billing_address
+      from profiles p
+      left join "user" u on u.id = p.user_id
+      where p.user_id = ${context.userId}
+    `;
+    if (!profile[0]) throw new Error("Client profile not found.");
+    return profile[0];
+  });
+
+export const saveClientProfile = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: {
+    displayName: string;
+    phone: string;
+    organizationName: string;
+    alternatePhone: string;
+    preferredContact: "email" | "phone" | "whatsapp";
+    billingAddress: string;
+  }) => input)
+  .handler(async ({ context, data }) => {
+    const sql = await getSql();
+    await ensureProfile(context.userId);
+    const displayName = typeof data.displayName === "string" ? data.displayName.trim() : "";
+    const phone = typeof data.phone === "string" ? data.phone.trim() : "";
+    const organizationName = typeof data.organizationName === "string" ? data.organizationName.trim() : "";
+    const alternatePhone = typeof data.alternatePhone === "string" ? data.alternatePhone.trim() : "";
+    const billingAddress = typeof data.billingAddress === "string" ? data.billingAddress.trim() : "";
+    if (displayName.length < 2 || displayName.length > 80) {
+      throw new Error("Display name must be between 2 and 80 characters.");
+    }
+    if (phone.length > 40 || alternatePhone.length > 40 || organizationName.length > 160 || billingAddress.length > 500) {
+      throw new Error("One or more profile fields are too long.");
+    }
+    if (!["email", "phone", "whatsapp"].includes(data.preferredContact)) {
+      throw new Error("Choose a valid preferred contact method.");
+    }
+    await sql`
+      update profiles
+      set display_name = ${displayName},
+          phone = ${phone},
+          organization_name = ${organizationName},
+          alternate_phone = ${alternatePhone},
+          preferred_contact = ${data.preferredContact},
+          billing_address = ${billingAddress}
+      where user_id = ${context.userId}
+    `;
+    await sql`
+      update "user"
+      set name = ${displayName}
+      where id = ${context.userId}
+    `;
+    await sql`
+      insert into admin_audit_log (actor_user_id, target_user_id, action, details)
+      values (
+        ${context.userId}, ${context.userId}, 'client.profile.updated',
+        jsonb_build_object('preferred_contact', ${data.preferredContact}::text)
+      )
+    `;
+    return { ok: true as const };
+  });
+
 export const getMyAdminAccess = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => getUserAdminAccess(context.userId));
@@ -2407,6 +2494,36 @@ export const updatePublicEnquiryStatus = createServerFn({ method: "POST" })
     `;
     if (!rows[0]) throw new Error("This enquiry is no longer available for review.");
     return { ok: true as const };
+  });
+
+export const listMyPublicEnquiries = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }) => {
+    await ensureProfile(context.userId);
+    const sql = await getSql();
+    const identities = await sql<{ email: string; "emailVerified": boolean }>`
+      select email, "emailVerified" from "user" where id = ${context.userId}
+    `;
+    const identity = identities[0];
+    if (!identity?.emailVerified) return [];
+    const rows = await sql<PublicEnquiryDbRow>`
+      select id, client_name, email, phone, event_type, guests, tier, venue_type,
+        services, venue, event_date::text as event_date, title, message,
+        estimated_amount, breakdown, status, owner_user_id, job_id, quote_id,
+        staff_notes, reviewed_by, reviewed_at::text as reviewed_at,
+        availability_confirmed_at::text as availability_confirmed_at,
+        request_type, quick_service,
+        created_at::text as created_at, updated_at::text as updated_at
+      from public_enquiries
+      where lower(email) = lower(${identity.email})
+        and status not in ('cancelled', 'archived')
+      order by created_at desc
+      limit 30
+    `;
+    return rows.map((row) => ({
+      ...row,
+      breakdown: parsePublicEnquiryBreakdown(row.breakdown),
+    }));
   });
 
 export const claimMyPublicEnquiries = createServerFn({ method: "POST" })

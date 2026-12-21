@@ -16,7 +16,14 @@ import { Button } from "@/components/ui/button";
 import { eventLabel } from "@/data/catalog";
 import { RedirectToSignIn } from "@/lib/auth/gates";
 import { useCurrentUserState } from "@/lib/auth/use-current-user";
-import { claimMyPublicEnquiries, getMe, listMyJobs, type JobRow } from "@/lib/server/studio";
+import {
+  claimMyPublicEnquiries,
+  getMe,
+  listMyJobs,
+  listMyPublicEnquiries,
+  type JobRow,
+  type PublicEnquiryRow,
+} from "@/lib/server/studio";
 import { cn, formatMoney } from "@/lib/utils";
 
 export const Route = createFileRoute("/portal/")({ component: PortalHome });
@@ -32,6 +39,7 @@ function PortalHome() {
   const userId = user?.id;
   const isPresentationPreview = user?.isDevFallback === true;
   const [jobs, setJobs] = useState<JobRow[]>([]);
+  const [enquiries, setEnquiries] = useState<PublicEnquiryRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [role, setRole] = useState<string | null>(null);
@@ -66,8 +74,12 @@ function PortalHome() {
     setLoadError(null);
     try {
       if (!isPresentationPreview) await claimMyPublicEnquiries();
-      const rows = await listMyJobs();
+      const [rows, myEnquiries] = await Promise.all([
+        listMyJobs(),
+        isPresentationPreview ? Promise.resolve([]) : listMyPublicEnquiries(),
+      ]);
       setJobs(rows);
+      setEnquiries(myEnquiries);
     } catch (error) {
       console.error("[client-portal] Could not load projects", error);
       setLoadError("Your projects couldn’t be loaded. Check your connection and try again.");
@@ -150,13 +162,63 @@ function PortalHome() {
               A clear view of what’s moving, what needs you, and what’s next.
             </p>
           </div>
-          <Link to="/quote">
+          <Link to="/quick-request">
             <Button variant="primary" className="min-h-11">
               <Sparkles className="size-4" />
-              Start a project
+              Request a service
             </Button>
           </Link>
         </header>
+
+        {enquiries.length > 0 ? (
+          <section className="mt-7" aria-labelledby="your-enquiries-heading">
+            <div className="mb-3">
+              <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-blue-2">
+                Your requests
+              </p>
+              <h2 id="your-enquiries-heading" className="mt-1 text-2xl text-paper">
+                Enquiry progress
+              </h2>
+            </div>
+            <div className="grid gap-3">
+              {enquiries.map((enquiry) => {
+                const status =
+                  enquiry.status === "availability_confirmed"
+                    ? "Availability confirmed"
+                    : enquiry.status === "quote_ready"
+                      ? "Proposal ready"
+                      : enquiry.status === "reviewed"
+                        ? "Being reviewed"
+                        : "Request received";
+                return (
+                  <article
+                    key={enquiry.id}
+                    className="rounded-xl border border-paper/10 bg-ink/70 p-4 sm:p-5"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div>
+                        <p className="text-[10px] uppercase tracking-[0.16em] text-blue-2">
+                          {enquiry.request_type === "quick_service"
+                            ? enquiry.quick_service || "Quick request"
+                            : eventLabel(enquiry.event_type)}
+                        </p>
+                        <h3 className="mt-1 font-serif text-xl text-paper">
+                          {enquiry.title || "Your production request"}
+                        </h3>
+                        <p className="mt-1 text-sm text-mist">
+                          Reference {enquiry.id}
+                        </p>
+                      </div>
+                      <span className="rounded-full border border-blue/25 bg-blue/10 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-blue-2">
+                        {status}
+                      </span>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </section>
+        ) : null}
 
         {loading ? (
           <PortalLoading />
