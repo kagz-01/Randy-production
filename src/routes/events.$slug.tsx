@@ -94,6 +94,59 @@ function StudioEventPage() {
                   {event.description}
                 </div>
               </div>
+              {event.gallery_images.length ? (
+                <section
+                  className="mt-8 border-t border-paper/10 pt-7"
+                  aria-labelledby="event-gallery"
+                >
+                  <h2
+                    id="event-gallery"
+                    className="text-xs font-semibold uppercase tracking-[0.16em] text-paper"
+                  >
+                    Event photos
+                  </h2>
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                    {event.gallery_images.map((image, index) => (
+                      <img
+                        key={`${image.url}-${index}`}
+                        src={image.url}
+                        alt={image.alt}
+                        loading="lazy"
+                        className="aspect-[4/3] w-full rounded-lg object-cover"
+                      />
+                    ))}
+                  </div>
+                </section>
+              ) : null}
+              {event.videos.length ? (
+                <section
+                  className="mt-8 border-t border-paper/10 pt-7"
+                  aria-labelledby="event-videos"
+                >
+                  <h2
+                    id="event-videos"
+                    className="text-xs font-semibold uppercase tracking-[0.16em] text-paper"
+                  >
+                    Event videos
+                  </h2>
+                  <div className="mt-4 space-y-5">
+                    {event.videos.map((video, index) => (
+                      <figure key={`${video.src}-${index}`}>
+                        <video
+                          controls
+                          preload="metadata"
+                          className="w-full rounded-lg bg-black"
+                          aria-label={video.title}
+                        >
+                          <source src={video.src} type="video/webm" />
+                          Your browser does not support embedded video.
+                        </video>
+                        <figcaption className="mt-2 text-xs text-mist">{video.title}</figcaption>
+                      </figure>
+                    ))}
+                  </div>
+                </section>
+              ) : null}
               {event.programme ? (
                 <section
                   className="mt-8 border-t border-paper/10 pt-7"
@@ -231,9 +284,7 @@ function StudioEventPage() {
           </div>
         </article>
       </main>
-      {event.status === "published" &&
-      event.ticket_status === "available" &&
-      event.ticket_url ? (
+      {event.status === "published" && event.ticket_status === "available" && event.ticket_url ? (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-paper/10 bg-void/95 px-4 py-3 backdrop-blur-xl lg:hidden">
           <a
             href={event.ticket_url}

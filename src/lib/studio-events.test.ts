@@ -65,6 +65,29 @@ describe("Studio event validation", () => {
     );
   });
 
+  it("requires accessible labels and normalized formats for event media", () => {
+    const mediaReference = "catalog-media://6aee9a31-e2d6-4d60-a823-288dce67b2fd";
+    assert.throws(() =>
+      studioEventInputSchema.parse({
+        ...draft,
+        galleryImages: [{ url: mediaReference, alt: "" }],
+      }),
+    );
+    assert.throws(() =>
+      studioEventInputSchema.parse({
+        ...draft,
+        videos: [{ src: "https://media.example.test/event.mp4", title: "Event recap" }],
+      }),
+    );
+    const parsed = studioEventInputSchema.parse({
+      ...draft,
+      galleryImages: [{ url: mediaReference, alt: "Guests at the event" }],
+      videos: [{ src: mediaReference, title: "Event recap" }],
+    });
+    assert.equal(parsed.galleryImages.length, 1);
+    assert.equal(parsed.videos.length, 1);
+  });
+
   it("rejects impossible dates and an end time before the start", () => {
     assert.throws(() =>
       studioEventInputSchema.parse({

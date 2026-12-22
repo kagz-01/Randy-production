@@ -727,6 +727,8 @@ create table if not exists studio_events (
   venue_map_url text not null default '',
   cover_image_url text not null default '',
   cover_image_alt text not null default '',
+  gallery_images jsonb not null default '[]'::jsonb,
+  videos jsonb not null default '[]'::jsonb,
   partner_name text not null default '',
   partner_url text not null default '',
   ticket_provider_name text not null default '',
@@ -742,7 +744,8 @@ create table if not exists studio_events (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   check (status = 'draft' or starts_at is not null),
-  check (ends_at is null or (starts_at is not null and ends_at >= starts_at))
+  check (ends_at is null or (starts_at is not null and ends_at >= starts_at)),
+  check (jsonb_typeof(gallery_images) = 'array' and jsonb_typeof(videos) = 'array')
 );
 
 create index if not exists studio_events_public_start_idx

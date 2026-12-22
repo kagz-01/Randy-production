@@ -85,6 +85,12 @@ test("studio event migration creates and indexes the event table idempotently", 
     const migration = await readFile(join(migrationsDir, "0001_studio_events.sql"), "utf8");
     await db.exec(migration);
     await db.exec(migration);
+    const mediaMigration = await readFile(
+      join(migrationsDir, "0010_studio_event_media.sql"),
+      "utf8",
+    );
+    await db.exec(mediaMigration);
+    await db.exec(mediaMigration);
 
     const columns = await db.query(
       `select column_name from information_schema.columns
@@ -100,6 +106,8 @@ test("studio event migration creates and indexes the event table idempotently", 
       "partner_url",
       "ticket_provider_name",
       "ticket_url",
+      "gallery_images",
+      "videos",
       "status",
     ]) {
       assert.ok(columnNames.has(column), `missing studio_events.${column}`);
@@ -109,6 +117,19 @@ test("studio event migration creates and indexes the event table idempotently", 
       `select indexname from pg_indexes where schemaname = 'public' and tablename = 'studio_events'`,
     );
     assert.ok(indexes.rows.some((row) => row.indexname === "studio_events_public_start_idx"));
+
+    await db.query(
+      `insert into studio_events (id, slug, title, created_by)
+       values ('event_1', 'event-one', 'Event one', 'admin_1')`,
+    );
+    const mediaDefaults = await db.query(
+      `select gallery_images, videos from studio_events where id = 'event_1'`,
+    );
+    assert.deepEqual(mediaDefaults.rows[0], { gallery_images: [], videos: [] });
+    await assert.rejects(
+      db.query(`update studio_events set gallery_images = '{}'::jsonb where id = 'event_1'`),
+      /studio_events_media_arrays_check/i,
+    );
   } finally {
     await db.close();
   }
@@ -210,9 +231,7 @@ test("catalog CMS migration creates draft, publish, and revision storage idempot
       `select indexname from pg_indexes
        where schemaname = 'public' and tablename = 'catalog_story_revisions'`,
     );
-    assert.ok(
-      indexes.rows.some((row) => row.indexname === "catalog_story_revisions_history_idx"),
-    );
+    assert.ok(indexes.rows.some((row) => row.indexname === "catalog_story_revisions_history_idx"));
 
     await db.query(
       `insert into catalog_stories (id, slug, status, published_content)
@@ -419,7 +438,10 @@ test("quick service enquiry migration separates simple requests from events", as
         updated_at timestamptz not null default now()
       )`,
     );
-    const migration = await readFile(join(migrationsDir, "0008_quick_service_enquiries.sql"), "utf8");
+    const migration = await readFile(
+      join(migrationsDir, "0008_quick_service_enquiries.sql"),
+      "utf8",
+    );
     await db.exec(migration);
     await db.exec(migration);
 

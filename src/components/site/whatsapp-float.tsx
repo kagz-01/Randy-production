@@ -1,38 +1,43 @@
 import { useLocation } from "@tanstack/react-router";
 import { MessageCircle } from "lucide-react";
+import { useWebsiteContent } from "@/components/site/use-website-content";
 
 export const RANDY_WHATSAPP_NUMBER = "254758567949";
 
-function whatsappTemplate(pathname: string): string {
+function whatsappTemplate(
+  pathname: string,
+  templates: NonNullable<ReturnType<typeof useWebsiteContent>>["whatsappTemplates"] | undefined,
+): string {
   if (pathname === "/quick-request") {
-    return "Hello Randy Production, I’d like to request a quick service. Could you help confirm availability and the next steps?";
+    return templates?.quickRequest ?? "Hello Randy Production, I’d like to request a quick service. Could you help confirm availability and the next steps?";
   }
   if (pathname === "/quote") {
-    return "Hello Randy Production, I’d like to discuss a larger event or production. Could you help with availability and a quotation?";
+    return templates?.quote ?? "Hello Randy Production, I’d like to discuss a larger event or production. Could you help with availability and a quotation?";
   }
   if (pathname === "/look") {
-    return "Hello Randy Production, I’ve been planning a room and would like your team to help with the production.";
+    return templates?.eventPlanner ?? "Hello Randy Production, I’ve been planning a room and would like your team to help with the production.";
   }
   if (pathname === "/match") {
-    return "Hello Randy Production, I need help choosing the right production package. Could you guide me?";
+    return templates?.match ?? "Hello Randy Production, I need help choosing the right production package. Could you guide me?";
   }
   if (pathname.startsWith("/cases/")) {
-    return "Hello Randy Production, I’m interested in a project similar to the one I’m viewing. Could we discuss availability?";
+    return templates?.caseStudy ?? "Hello Randy Production, I’m interested in a project similar to the one I’m viewing. Could we discuss availability?";
   }
   if (pathname.startsWith("/events/")) {
-    return "Hello Randy Production, I’d like more information about this upcoming event.";
+    return templates?.eventInfo ?? "Hello Randy Production, I’d like more information about this upcoming event.";
   }
   if (pathname === "/work") {
-    return "Hello Randy Production, I’m viewing your work and would like to discuss a similar project.";
+    return templates?.portfolio ?? "Hello Randy Production, I’m viewing your work and would like to discuss a similar project.";
   }
   if (pathname === "/transparency") {
-    return "Hello Randy Production, I’m viewing Studio Updates and would like more information.";
+    return templates?.studioUpdates ?? "Hello Randy Production, I’m viewing Studio Updates and would like more information.";
   }
-  return "Hello Randy Production, I’d like to discuss a production or event. Could you help with availability and next steps?";
+  return templates?.default ?? "Hello Randy Production, I’d like to discuss a production or event. Could you help with availability and next steps?";
 }
 
 export function WhatsAppFloat() {
   const pathname = useLocation({ select: (location) => location.pathname });
+  const websiteContent = useWebsiteContent();
   const isWorkspace = [
     "/admin",
     "/staff",
@@ -43,7 +48,8 @@ export function WhatsAppFloat() {
   ].some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
   if (isWorkspace) return null;
 
-  const href = `https://wa.me/${RANDY_WHATSAPP_NUMBER}?text=${encodeURIComponent(whatsappTemplate(pathname))}`;
+  const whatsappNumber = websiteContent?.whatsappNumber ?? RANDY_WHATSAPP_NUMBER;
+  const href = `https://wa.me/${whatsappNumber}?text=${encodeURIComponent(whatsappTemplate(pathname, websiteContent?.whatsappTemplates))}`;
 
   return (
     <a

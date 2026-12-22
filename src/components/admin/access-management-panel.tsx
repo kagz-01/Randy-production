@@ -94,9 +94,9 @@ export function AccessManagementPanel() {
       </div>
 
       <p className="mt-4 rounded-lg border border-paper/10 bg-void/35 p-3 text-xs leading-relaxed text-mist">
-        Owners are bootstrapped from the verified <code>STUDIO_ADMIN_EMAIL</code> setting and
-        cannot be removed here. Only an Owner can grant or revoke Admin access; Admins can assign
-        module roles.
+        Owners are bootstrapped from verified emails in <code>STUDIO_ADMIN_EMAILS</code> (or the
+        legacy <code>STUDIO_ADMIN_EMAIL</code> setting) and cannot be removed here. Only an Owner
+        can grant or revoke Admin access; Admins can assign module roles.
       </p>
 
       {loadError ? (

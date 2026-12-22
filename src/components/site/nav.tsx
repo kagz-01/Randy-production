@@ -7,18 +7,16 @@ import { getMe } from "@/lib/server/studio";
 import { getWorkspaceNavigation } from "@/lib/workspace-navigation";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { useWebsiteContent } from "@/components/site/use-website-content";
 
-const LINKS = [
-  { to: "/", label: "Home" },
-  { to: "/work", label: "Our Work" },
-  { to: "/transparency", label: "Studio Updates" },
-  { to: "/quick-request", label: "Book a Service" },
-];
-
-const SUPPORT_LINKS = [
-  { to: "/match", label: "Help Me Choose" },
-  { to: "/look", label: "Plan an Event" },
-];
+const NAV_ROUTES = {
+  home: "/",
+  work: "/work",
+  updates: "/transparency",
+  book: "/quick-request",
+  choose: "/match",
+  plan: "/look",
+} as const;
 
 const STUDIO_TOOLS = [
   { to: "/studio/gear", label: "Gear" },
@@ -27,17 +25,12 @@ const STUDIO_TOOLS = [
   { to: "/studio/marketing", label: "Case Forge" },
 ] as const;
 
-const PUBLIC_LINK_SECTIONS = [
-  { label: "Explore", links: LINKS.slice(0, 3) },
-  { label: "Book", links: [LINKS[3]] },
-  { label: "Plan & Tools", links: SUPPORT_LINKS },
-];
-
 export function SiteNav() {
   const [open, setOpen] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [scrolled, setScrolled] = useState(false);
   const [role, setRole] = useState<string | null>(null);
+  const websiteContent = useWebsiteContent();
   const toolsRef = useRef<HTMLDivElement>(null);
   const { user, isPending } = useCurrentUserState();
   const userId = user?.id;
@@ -48,6 +41,23 @@ export function SiteNav() {
   const isWorkspace = isStudio || isPortal || isAdminWorkspace;
   const workspaceNavigation = getWorkspaceNavigation(role, user?.isDevFallback);
   const isAdmin = !user?.isDevFallback && role === "admin";
+  const configuredLinks = websiteContent?.navLinks
+    .filter((link) => link.visible)
+    .map((link) => ({ ...link, to: NAV_ROUTES[link.id] })) ?? [
+      { id: "home", to: "/", label: "Home", visible: true },
+      { id: "work", to: "/work", label: "Our Work", visible: true },
+      { id: "updates", to: "/transparency", label: "Studio Updates", visible: true },
+      { id: "book", to: "/quick-request", label: "Book a Service", visible: true },
+      { id: "choose", to: "/match", label: "Help Me Choose", visible: true },
+      { id: "plan", to: "/look", label: "Plan an Event", visible: true },
+    ];
+  const primaryLinks = configuredLinks.filter((link) => link.id !== "choose" && link.id !== "plan");
+  const supportLinks = configuredLinks.filter((link) => link.id === "choose" || link.id === "plan");
+  const mobileSections = [
+    { label: "Explore", links: configuredLinks.filter((link) => ["home", "work", "updates"].includes(link.id)) },
+    { label: "Book", links: configuredLinks.filter((link) => link.id === "book") },
+    { label: "Plan & Tools", links: supportLinks },
+  ].filter((section) => section.links.length > 0);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12);
@@ -127,18 +137,18 @@ export function SiteNav() {
           <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-[0.55rem] border border-paper/10 bg-paper/5 shadow-[inset_0_1px_0_rgba(255,255,255,0.08)] sm:h-13 sm:w-13">
             <img
               src="/logo/logo.png"
-              alt="Randy Production"
+              alt={websiteContent?.siteTitle ?? "Randy Production"}
               className="logo-mark h-full w-full object-cover"
             />
           </div>
           <span className="hidden text-[10px] font-medium uppercase tracking-[0.28em] text-paper/85 sm:block">
-            Randy Production
+            {websiteContent?.siteTitle ?? "Randy Production"}
           </span>
         </Link>
 
         {!isWorkspace ? (
           <nav className="hidden items-center gap-1 rounded-full border border-paper/5 bg-paper/1.5 px-1 py-1 lg:flex">
-            {LINKS.map((l) => (
+            {primaryLinks.map((l) => (
               <Link
                 key={l.to}
                 to={l.to}
@@ -152,7 +162,7 @@ export function SiteNav() {
                 {l.label}
               </Link>
             ))}
-            <div ref={toolsRef} className="relative">
+            {supportLinks.length ? <div ref={toolsRef} className="relative">
               <button
                 type="button"
                 aria-haspopup="menu"
@@ -160,7 +170,7 @@ export function SiteNav() {
                 onClick={() => setToolsOpen((current) => !current)}
                 className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-[10px] font-medium uppercase tracking-[0.18em] text-mist transition-colors hover:bg-paper/4 hover:text-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2"
               >
-                Plan &amp; Tools
+                {websiteContent?.planToolsLabel ?? "Plan & Tools"}
                 <ChevronDown
                   className={cn("size-3.5 transition-transform", toolsOpen && "rotate-180")}
                   aria-hidden="true"
@@ -172,7 +182,7 @@ export function SiteNav() {
                   aria-label="Planning tools"
                   className="absolute right-0 top-[calc(100%+0.75rem)] w-64 overflow-hidden rounded-xl border border-paper/10 bg-ink/98 p-2 shadow-[0_18px_50px_rgba(0,0,0,0.38)] backdrop-blur-xl"
                 >
-                  {SUPPORT_LINKS.map((link) => (
+                  {supportLinks.map((link) => (
                     <Link
                       key={link.to}
                       to={link.to}
@@ -186,7 +196,7 @@ export function SiteNav() {
                   ))}
                 </div>
               ) : null}
-            </div>
+            </div> : null}
           </nav>
         ) : null}
 
@@ -245,7 +255,7 @@ export function SiteNav() {
           <div className="flex flex-col gap-1">
             {!isWorkspace ? (
               <>
-                {PUBLIC_LINK_SECTIONS.map((section) => (
+                {mobileSections.map((section) => (
                   <section key={section.label} aria-label={section.label}>
                     <p className="px-3 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.2em] text-mist">
                       {section.label}
@@ -257,7 +267,7 @@ export function SiteNav() {
                         onClick={() => setOpen(false)}
                         className={cn(
                           "flex min-h-11 w-full items-center justify-between rounded-lg px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2",
-                          link.to === "/quote"
+                          link.to === "/quick-request"
                             ? "mt-1 border border-blue-2/25 bg-blue-2/10 font-medium text-paper hover:bg-blue-2/15"
                             : "text-paper/80 hover:bg-paper/6 hover:text-paper",
                         )}
@@ -489,6 +499,23 @@ export function SiteNav() {
 }
 
 export function SiteFooter() {
+  const websiteContent = useWebsiteContent();
+  const footerRoutes = {
+    home: "/",
+    work: "/work",
+    book: "/quick-request",
+    plan: "/look",
+    studio: "/studio",
+  } as const;
+  const footerLinks = websiteContent?.footerLinks
+    .filter((link) => link.visible)
+    .map((link) => ({ ...link, to: footerRoutes[link.id] })) ?? [
+      { id: "home", to: "/", label: "Home", visible: true },
+      { id: "work", to: "/work", label: "Portfolio", visible: true },
+      { id: "book", to: "/quick-request", label: "Quote", visible: true },
+      { id: "plan", to: "/look", label: "Venue", visible: true },
+      { id: "studio", to: "/studio", label: "Studio", visible: true },
+    ];
   return (
     <footer className="relative mt-24 border-t border-paper/10 bg-ink/70 py-12 md:py-16">
       <div className="shell flex flex-col gap-8 md:flex-row md:items-end md:justify-between">
@@ -500,27 +527,20 @@ export function SiteFooter() {
               className="logo-mark h-12 w-12 sm:h-14 sm:w-14"
             />
             <span className="text-[10px] font-medium uppercase tracking-[0.28em] text-paper/80">
-              Randy Production
+              {websiteContent?.siteTitle ?? "Randy Production"}
             </span>
           </div>
           <p className="font-serif text-[2rem] leading-[0.96] tracking-[-0.06em] text-paper md:text-[2.6rem]">
-            Work people remember.
+            {websiteContent?.footerTagline ?? "Work people remember."}
           </p>
           <p className="mt-3 max-w-md text-sm leading-relaxed text-mist md:text-[0.96rem]">
-            Integrated production for weddings, launches, live events, and brand stories — planned
-            with precision, staged with intention, and delivered without the usual agency drag.
+            {websiteContent?.footerDescription ?? "Integrated production for weddings, launches, live events, and brand stories — planned with precision and delivered with care."}
           </p>
         </div>
 
         <div className="flex flex-col gap-5 md:items-end">
           <div className="flex flex-wrap gap-2 md:justify-end">
-            {[
-              { to: "/", label: "Home" },
-              { to: "/work", label: "Portfolio" },
-              { to: "/quote", label: "Quote" },
-              { to: "/look", label: "Venue" },
-              { to: "/studio", label: "Studio" },
-            ].map((item) => (
+            {footerLinks.map((item) => (
               <Link
                 key={item.to}
                 to={item.to}
@@ -532,8 +552,19 @@ export function SiteFooter() {
           </div>
 
           <p className="text-[9px] uppercase tracking-[0.22em] text-mist">
-            Nairobi • Kenya • Worldwide
+            {websiteContent?.locationLabel ?? "Nairobi · Kenya · Worldwide"}
           </p>
+          {websiteContent?.contactEmail || websiteContent?.contactPhone ? (
+            <div className="flex flex-wrap gap-3 text-xs text-mist">
+              {websiteContent.contactEmail ? <a href={`mailto:${websiteContent.contactEmail}`} className="hover:text-paper">{websiteContent.contactEmail}</a> : null}
+              {websiteContent.contactPhone ? <a href={`tel:${websiteContent.contactPhone}`} className="hover:text-paper">{websiteContent.contactPhone}</a> : null}
+            </div>
+          ) : null}
+          <div className="flex flex-wrap gap-3 text-xs text-mist">
+            {Object.entries(websiteContent?.socialLinks ?? {}).filter(([, url]) => Boolean(url)).map(([network, url]) => (
+              <a key={network} href={url} target="_blank" rel="noreferrer" className="capitalize hover:text-paper">{network}</a>
+            ))}
+          </div>
         </div>
       </div>
     </footer>

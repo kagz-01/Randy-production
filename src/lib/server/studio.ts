@@ -13,10 +13,13 @@ import {
   type AdminRole,
   type ModuleAdminRole,
 } from "@/lib/admin-access";
+import { catalogMediaAssetId } from "@/lib/catalog-media-assets";
+import { parseStudioAdminEmails } from "@/lib/studio-admin-emails";
 import {
   studioEventDateTimeToIso,
   studioEventInputSchema,
   type PublicStudioEventCard,
+  type StudioEventInput,
   type StudioEventRow,
 } from "@/lib/studio-events";
 import { confirmInvoicePayment, getPaymentProviderStatus } from "@/lib/payments/provider";
@@ -133,13 +136,7 @@ export type PublicEnquiryRow = {
   message: string | null;
   estimated_amount: number;
   breakdown: { label: string; amount: number }[];
-  status:
-    | "new"
-    | "reviewed"
-    | "availability_confirmed"
-    | "quote_ready"
-    | "cancelled"
-    | "archived";
+  status: "new" | "reviewed" | "availability_confirmed" | "quote_ready" | "cancelled" | "archived";
   owner_user_id: string | null;
   job_id: string | null;
   quote_id: string | null;
@@ -156,6 +153,41 @@ export type PublicEnquiryRow = {
 type PublicEnquiryDbRow = Omit<PublicEnquiryRow, "breakdown"> & {
   breakdown: unknown;
 };
+
+function studioEventMediaAssetIds(event: StudioEventInput): string[] {
+  const mediaUrls = [
+    event.coverImageUrl,
+    ...event.galleryImages.map((image) => image.url),
+    ...event.videos.map((video) => video.src),
+  ];
+  return [
+    ...new Set(
+      mediaUrls.flatMap((url) => {
+        const id = catalogMediaAssetId(url);
+        return id ? [id] : [];
+      }),
+    ),
+  ];
+}
+
+function resolveStudioEventMedia(
+  event: StudioEventInput,
+  urls: Map<string, string>,
+): StudioEventInput {
+  const resolve = (url: string) => {
+    const id = catalogMediaAssetId(url);
+    if (!id) return url;
+    const publicUrl = urls.get(id.toLowerCase());
+    if (!publicUrl) throw new Error("An event media asset could not be published.");
+    return publicUrl;
+  };
+  return {
+    ...event,
+    coverImageUrl: resolve(event.coverImageUrl),
+    galleryImages: event.galleryImages.map((image) => ({ ...image, url: resolve(image.url) })),
+    videos: event.videos.map((video) => ({ ...video, src: resolve(video.src) })),
+  };
+}
 
 function parsePublicEnquiryBreakdown(value: unknown): PublicEnquiryRow["breakdown"] {
   const parsed = typeof value === "string" ? JSON.parse(value) : value;
@@ -437,8 +469,14 @@ async function ensureProfile(userId: string, displayName?: string | null) {
       `;
     }
   } else {
-    const adminEmail = process.env.STUDIO_ADMIN_EMAIL?.trim().toLowerCase();
-    if (adminEmail && identity?.emailVerified && identity.email.toLowerCase() === adminEmail) {
+    const adminEmails = parseStudioAdminEmails([
+      process.env.STUDIO_ADMIN_EMAILS,
+      process.env.STUDIO_ADMIN_EMAIL,
+    ]);
+    if (
+      identity?.emailVerified &&
+      adminEmails.has(identity.email.trim().toLowerCase())
+    ) {
       await sql`update profiles set role = 'admin' where user_id = ${userId}`;
       await sql`
         insert into admin_role_assignments (user_id, role)
@@ -516,7 +554,7 @@ export const getPublicStudioEvent = createServerFn({ method: "GET" })
       select id, slug, title, category, summary, description, programme,
         age_guidance, accessibility, starts_at::text as starts_at,
         ends_at::text as ends_at, venue_name, venue_address, venue_map_url,
-        cover_image_url, cover_image_alt, partner_name, partner_url,
+        cover_image_url, cover_image_alt, gallery_images, videos, partner_name, partner_url,
         ticket_provider_name, ticket_url, ticket_label, ticket_status, status,
         is_featured
       from studio_events
@@ -566,8 +604,7 @@ export const getJobPublic = createServerFn({ method: "POST" })
     let isStaff = false;
     if (context.userId && !isOwner) {
       const access = await getUserAdminAccess(context.userId);
-      isStaff =
-        access.roles.includes("admin") || hasAdminPermission(access, "production.manage");
+      isStaff = access.roles.includes("admin") || hasAdminPermission(access, "production.manage");
     }
     if (!job.is_showcase && !isOwner && !isStaff) return null;
     const isPublicViewer = !isOwner && !isStaff;
@@ -883,7 +920,9 @@ export const payMilestoneInvoice = createServerFn({ method: "POST" })
       limit 1
     `;
     if (pendingOfflineReport[0]) {
-      throw new Error("This invoice has a payment report awaiting review and cannot be paid online yet.");
+      throw new Error(
+        "This invoice has a payment report awaiting review and cannot be paid online yet.",
+      );
     }
     const receipt = await settlePaidInvoice(
       sql,
@@ -896,13 +935,15 @@ export const payMilestoneInvoice = createServerFn({ method: "POST" })
 
 export const reportOfflinePayment = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: {
+  .validator(
+    (input: {
       invoiceId: string;
       paymentMethod: "mpesa" | "bank_transfer" | "cash";
       transactionReference: string;
       paymentDate: string;
       note?: string;
-  }) => input)
+    }) => input,
+  )
   .handler(async ({ context, data }) => {
     if (!data || typeof data.invoiceId !== "string" || !data.invoiceId.trim()) {
       throw new Error("Choose an invoice.");
@@ -952,7 +993,8 @@ export const reportOfflinePayment = createServerFn({ method: "POST" })
       where invoice_id = ${invoice.id} and status = 'pending_review'
       limit 1
     `;
-    if (pending[0]) throw new Error("A payment report for this invoice is already awaiting review.");
+    if (pending[0])
+      throw new Error("A payment report for this invoice is already awaiting review.");
 
     let rows: OfflinePaymentReportRow[];
     try {
@@ -1365,15 +1407,15 @@ export const setJobShowcase = createServerFn({ method: "POST" })
 export const listAdminStudioEvents = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
-    await requireAdmin(context.userId);
+    await requireAdminPermission(context.userId, "events.read");
     const sql = await getSql();
     return sql<StudioEventRow>`
       select id, slug, title, category, summary, description, programme,
         age_guidance, accessibility, starts_at::text as starts_at,
         ends_at::text as ends_at, venue_name, venue_address, venue_map_url,
         cover_image_url, cover_image_alt, partner_name, partner_url,
-        ticket_provider_name, ticket_url, ticket_label, ticket_status, status,
-        is_featured
+        gallery_images, videos, ticket_provider_name, ticket_url, ticket_label,
+        ticket_status, status, is_featured
       from studio_events
       order by
         case when starts_at >= now() then 0 when starts_at is null then 2 else 1 end,
@@ -1386,37 +1428,81 @@ export const saveAdminStudioEvent = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => studioEventInputSchema.parse(input))
   .handler(async ({ context, data }) => {
-    await requireAdmin(context.userId);
+    const access = await requireAdminPermission(context.userId, "events.write");
+    if (data.status !== "draft") {
+      await requireAdminPermission(context.userId, "events.publish");
+    }
     const sql = await getSql();
-    const startsAt = studioEventDateTimeToIso(data.startsAt);
-    const endsAt = studioEventDateTimeToIso(data.endsAt);
-    const fields = {
-      title: data.title,
-      category: data.category,
-      summary: data.summary,
-      description: data.description,
-      programme: data.programme,
-      ageGuidance: data.ageGuidance,
-      accessibility: data.accessibility,
-      startsAt,
-      endsAt,
-      venueName: data.venueName,
-      venueAddress: data.venueAddress,
-      venueMapUrl: data.venueMapUrl,
-      coverImageUrl: data.coverImageUrl,
-      coverImageAlt: data.coverImageAlt,
-      partnerName: data.partnerName,
-      partnerUrl: data.partnerUrl,
-      ticketProviderName: data.ticketProviderName,
-      ticketUrl: data.ticketUrl,
-      ticketLabel: data.ticketLabel || "Get tickets",
-      ticketStatus: data.ticketStatus,
-      status: data.status,
-      isFeatured: data.isFeatured,
-    };
+    const { findCatalogMediaAssets, promoteStagedMediaAssets } =
+      await import("@/lib/server/catalog");
+    const assetIds = studioEventMediaAssetIds(data);
+    const mediaAccess = assetIds.length
+      ? await requireAdminPermission(context.userId, "media.manage")
+      : access;
+    return sql.transaction(async (transaction) => {
+      const mediaAssets = await findCatalogMediaAssets(
+        transaction,
+        assetIds,
+        context.userId,
+        mediaAccess,
+        true,
+      );
+      const mediaTypes = new Map(
+        mediaAssets.map((asset) => [asset.id.toLowerCase(), asset.content_type]),
+      );
+      const imageAssetIds = [
+        data.coverImageUrl,
+        ...data.galleryImages.map((image) => image.url),
+      ].flatMap((url) => {
+        const id = catalogMediaAssetId(url);
+        return id ? [id] : [];
+      });
+      const videoAssetIds = data.videos.flatMap((video) => {
+        const id = catalogMediaAssetId(video.src);
+        return id ? [id] : [];
+      });
+      if (imageAssetIds.some((id) => mediaTypes.get(id.toLowerCase()) !== "image/webp")) {
+        throw new Error("Event cover and gallery uploads must be verified WebP images.");
+      }
+      if (videoAssetIds.some((id) => mediaTypes.get(id.toLowerCase()) !== "video/webm")) {
+        throw new Error("Event video uploads must be verified WebM files.");
+      }
+      const publicUrls =
+        data.status === "draft"
+          ? new Map<string, string>()
+          : await promoteStagedMediaAssets(transaction, assetIds, context.userId, mediaAccess);
+      const eventData = resolveStudioEventMedia(data, publicUrls);
+      const startsAt = studioEventDateTimeToIso(data.startsAt);
+      const endsAt = studioEventDateTimeToIso(data.endsAt);
+      const fields = {
+        title: eventData.title,
+        category: eventData.category,
+        summary: eventData.summary,
+        description: eventData.description,
+        programme: eventData.programme,
+        ageGuidance: eventData.ageGuidance,
+        accessibility: eventData.accessibility,
+        startsAt,
+        endsAt,
+        venueName: eventData.venueName,
+        venueAddress: eventData.venueAddress,
+        venueMapUrl: eventData.venueMapUrl,
+        coverImageUrl: eventData.coverImageUrl,
+        coverImageAlt: eventData.coverImageAlt,
+        galleryImages: JSON.stringify(eventData.galleryImages),
+        videos: JSON.stringify(eventData.videos),
+        partnerName: eventData.partnerName,
+        partnerUrl: eventData.partnerUrl,
+        ticketProviderName: eventData.ticketProviderName,
+        ticketUrl: eventData.ticketUrl,
+        ticketLabel: eventData.ticketLabel || "Get tickets",
+        ticketStatus: eventData.ticketStatus,
+        status: eventData.status,
+        isFeatured: eventData.isFeatured,
+      };
 
-    if (data.id) {
-      const updated = await sql<StudioEventRow>`
+      if (data.id) {
+        const updated = await transaction<StudioEventRow>`
         update studio_events
         set title = ${fields.title},
           category = ${fields.category},
@@ -1432,6 +1518,8 @@ export const saveAdminStudioEvent = createServerFn({ method: "POST" })
           venue_map_url = ${fields.venueMapUrl},
           cover_image_url = ${fields.coverImageUrl},
           cover_image_alt = ${fields.coverImageAlt},
+          gallery_images = ${fields.galleryImages}::jsonb,
+          videos = ${fields.videos}::jsonb,
           partner_name = ${fields.partnerName},
           partner_url = ${fields.partnerUrl},
           ticket_provider_name = ${fields.ticketProviderName},
@@ -1449,36 +1537,38 @@ export const saveAdminStudioEvent = createServerFn({ method: "POST" })
         returning id, slug, title, category, summary, description, programme,
           age_guidance, accessibility, starts_at::text as starts_at,
           ends_at::text as ends_at, venue_name, venue_address, venue_map_url,
-          cover_image_url, cover_image_alt, partner_name, partner_url,
-          ticket_provider_name, ticket_url, ticket_label, ticket_status, status,
-          is_featured
-      `;
-      if (!updated[0]) throw new Error("Event not found.");
-      return updated[0];
-    }
+          cover_image_url, cover_image_alt, gallery_images, videos, partner_name,
+          partner_url, ticket_provider_name, ticket_url, ticket_label,
+          ticket_status, status, is_featured
+        `;
+        if (!updated[0]) throw new Error("Event not found.");
+        return updated[0];
+      }
 
-    const id = randomUUID();
-    const slugBase =
-      fields.title
-        .normalize("NFKD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "")
-        .slice(0, 72) || "event";
-    const slug = `${slugBase}-${id.slice(0, 8)}`;
-    const created = await sql<StudioEventRow>`
+      const id = randomUUID();
+      const slugBase =
+        fields.title
+          .normalize("NFKD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "")
+          .slice(0, 72) || "event";
+      const slug = `${slugBase}-${id.slice(0, 8)}`;
+      const created = await transaction<StudioEventRow>`
       insert into studio_events (
         id, slug, title, category, summary, description, programme, age_guidance,
         accessibility, starts_at, ends_at, venue_name, venue_address, venue_map_url,
-        cover_image_url, cover_image_alt, partner_name, partner_url, ticket_provider_name,
-        ticket_url, ticket_label, ticket_status, status, is_featured, published_at, created_by
+        cover_image_url, cover_image_alt, gallery_images, videos, partner_name, partner_url,
+        ticket_provider_name, ticket_url, ticket_label, ticket_status, status, is_featured,
+        published_at, created_by
       ) values (
         ${id}, ${slug}, ${fields.title}, ${fields.category}, ${fields.summary},
         ${fields.description}, ${fields.programme}, ${fields.ageGuidance},
         ${fields.accessibility}, ${fields.startsAt}, ${fields.endsAt},
         ${fields.venueName}, ${fields.venueAddress}, ${fields.venueMapUrl},
-        ${fields.coverImageUrl}, ${fields.coverImageAlt}, ${fields.partnerName},
+        ${fields.coverImageUrl}, ${fields.coverImageAlt}, ${fields.galleryImages}::jsonb,
+        ${fields.videos}::jsonb, ${fields.partnerName},
         ${fields.partnerUrl}, ${fields.ticketProviderName}, ${fields.ticketUrl},
         ${fields.ticketLabel}, ${fields.ticketStatus}, ${fields.status}, ${fields.isFeatured},
         ${fields.status === "published" ? new Date().toISOString() : null}, ${context.userId}
@@ -1486,12 +1576,13 @@ export const saveAdminStudioEvent = createServerFn({ method: "POST" })
       returning id, slug, title, category, summary, description, programme,
         age_guidance, accessibility, starts_at::text as starts_at,
         ends_at::text as ends_at, venue_name, venue_address, venue_map_url,
-        cover_image_url, cover_image_alt, partner_name, partner_url,
-        ticket_provider_name, ticket_url, ticket_label, ticket_status, status,
-        is_featured
-    `;
-    if (!created[0]) throw new Error("The event could not be saved.");
-    return created[0];
+        cover_image_url, cover_image_alt, gallery_images, videos, partner_name,
+        partner_url, ticket_provider_name, ticket_url, ticket_label,
+        ticket_status, status, is_featured
+      `;
+      if (!created[0]) throw new Error("The event could not be saved.");
+      return created[0];
+    });
   });
 
 export const getMe = createServerFn({ method: "GET" })
@@ -1548,26 +1639,36 @@ export const listClientAccounts = createServerFn({ method: "GET" })
 
 export const saveClientProfile = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: {
-    displayName: string;
-    phone: string;
-    organizationName: string;
-    alternatePhone: string;
-    preferredContact: "email" | "phone" | "whatsapp";
-    billingAddress: string;
-  }) => input)
+  .validator(
+    (input: {
+      displayName: string;
+      phone: string;
+      organizationName: string;
+      alternatePhone: string;
+      preferredContact: "email" | "phone" | "whatsapp";
+      billingAddress: string;
+    }) => input,
+  )
   .handler(async ({ context, data }) => {
     const sql = await getSql();
     await ensureProfile(context.userId);
     const displayName = typeof data.displayName === "string" ? data.displayName.trim() : "";
     const phone = typeof data.phone === "string" ? data.phone.trim() : "";
-    const organizationName = typeof data.organizationName === "string" ? data.organizationName.trim() : "";
-    const alternatePhone = typeof data.alternatePhone === "string" ? data.alternatePhone.trim() : "";
-    const billingAddress = typeof data.billingAddress === "string" ? data.billingAddress.trim() : "";
+    const organizationName =
+      typeof data.organizationName === "string" ? data.organizationName.trim() : "";
+    const alternatePhone =
+      typeof data.alternatePhone === "string" ? data.alternatePhone.trim() : "";
+    const billingAddress =
+      typeof data.billingAddress === "string" ? data.billingAddress.trim() : "";
     if (displayName.length < 2 || displayName.length > 80) {
       throw new Error("Display name must be between 2 and 80 characters.");
     }
-    if (phone.length > 40 || alternatePhone.length > 40 || organizationName.length > 160 || billingAddress.length > 500) {
+    if (
+      phone.length > 40 ||
+      alternatePhone.length > 40 ||
+      organizationName.length > 160 ||
+      billingAddress.length > 500
+    ) {
       throw new Error("One or more profile fields are too long.");
     }
     if (!["email", "phone", "whatsapp"].includes(data.preferredContact)) {
@@ -1767,7 +1868,8 @@ export const getPaymentAvailability = createServerFn({ method: "GET" })
     if (await isPreviewFixtureMode()) {
       return {
         available: false,
-        message: "Online payments are disabled in the fixture preview. No real charge will be made.",
+        message:
+          "Online payments are disabled in the fixture preview. No real charge will be made.",
       };
     }
     const status = getPaymentProviderStatus();
@@ -2306,54 +2408,65 @@ export const listOnlineStudioStaff = createServerFn({ method: "GET" })
     `;
   });
 
-const publicEnquiryInputSchema = z.object({
-  clientName: z.string().trim().min(1).max(200),
-  email: z.union([z.string().trim().email().max(320), z.literal("")]).optional(),
-  phone: z.string().trim().max(40).optional(),
-  eventType: z.enum(EVENT_TYPES.map((event) => event.key) as [string, ...string[]]),
-  guests: z.number().int().positive().max(100000),
-  tier: z.enum(TIERS.map((tier) => tier.key) as [string, ...string[]]),
-  venueType: z.enum(VENUE_TYPES.map((venue) => venue.key) as [string, ...string[]]),
-  services: z.array(z.enum(ADDONS.map((service) => service.key) as [string, ...string[]])).min(1).max(ADDONS.length),
-  venue: z.string().trim().max(240).optional(),
-  date: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]).optional(),
-  title: z.string().trim().max(200).optional(),
-  message: z.string().trim().max(4000).optional(),
-  website: z.string().trim().max(200).optional(),
-}).strict().refine(
-  (value) => !value.website && (Boolean(value.email?.trim()) || Boolean(value.phone?.trim())),
-  { message: "Add an email address or phone number so the production team can respond." },
-);
+const publicEnquiryInputSchema = z
+  .object({
+    clientName: z.string().trim().min(1).max(200),
+    email: z.union([z.string().trim().email().max(320), z.literal("")]).optional(),
+    phone: z.string().trim().max(40).optional(),
+    eventType: z.enum(EVENT_TYPES.map((event) => event.key) as [string, ...string[]]),
+    guests: z.number().int().positive().max(100000),
+    tier: z.enum(TIERS.map((tier) => tier.key) as [string, ...string[]]),
+    venueType: z.enum(VENUE_TYPES.map((venue) => venue.key) as [string, ...string[]]),
+    services: z
+      .array(z.enum(ADDONS.map((service) => service.key) as [string, ...string[]]))
+      .min(1)
+      .max(ADDONS.length),
+    venue: z.string().trim().max(240).optional(),
+    date: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]).optional(),
+    title: z.string().trim().max(200).optional(),
+    message: z.string().trim().max(4000).optional(),
+    website: z.string().trim().max(200).optional(),
+  })
+  .strict()
+  .refine(
+    (value) => !value.website && (Boolean(value.email?.trim()) || Boolean(value.phone?.trim())),
+    { message: "Add an email address or phone number so the production team can respond." },
+  );
 
-const publicEnquiryStatusSchema = z.object({
-  enquiryId: z.string().trim().min(1).max(120),
-  status: z.enum(["new", "reviewed", "availability_confirmed", "cancelled", "archived"]),
-  staffNotes: z.string().trim().max(4000).optional(),
-}).strict();
+const publicEnquiryStatusSchema = z
+  .object({
+    enquiryId: z.string().trim().min(1).max(120),
+    status: z.enum(["new", "reviewed", "availability_confirmed", "cancelled", "archived"]),
+    staffNotes: z.string().trim().max(4000).optional(),
+  })
+  .strict();
 
-const quickServiceInputSchema = z.object({
-  clientName: z.string().trim().min(1).max(200),
-  email: z.union([z.string().trim().email().max(320), z.literal("")]).optional(),
-  phone: z.string().trim().max(40).optional(),
-  service: z.enum([
-    "Photo shoot",
-    "Video shoot",
-    "Brand or promotional content",
-    "Event decor",
-    "Live sound",
-    "Stage setup",
-    "Styling",
-    "Equipment booking",
-    "Something else",
-  ]),
-  date: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]).optional(),
-  location: z.string().trim().max(240).optional(),
-  message: z.string().trim().max(2000).optional(),
-  website: z.string().trim().max(200).optional(),
-}).strict().refine(
-  (value) => !value.website && (Boolean(value.email?.trim()) || Boolean(value.phone?.trim())),
-  { message: "Add an email address or phone number so we can respond." },
-);
+const quickServiceInputSchema = z
+  .object({
+    clientName: z.string().trim().min(1).max(200),
+    email: z.union([z.string().trim().email().max(320), z.literal("")]).optional(),
+    phone: z.string().trim().max(40).optional(),
+    service: z.enum([
+      "Photo shoot",
+      "Video shoot",
+      "Brand or promotional content",
+      "Event decor",
+      "Live sound",
+      "Stage setup",
+      "Styling",
+      "Equipment booking",
+      "Something else",
+    ]),
+    date: z.union([z.literal(""), z.string().regex(/^\d{4}-\d{2}-\d{2}$/)]).optional(),
+    location: z.string().trim().max(240).optional(),
+    message: z.string().trim().max(2000).optional(),
+    website: z.string().trim().max(200).optional(),
+  })
+  .strict()
+  .refine(
+    (value) => !value.website && (Boolean(value.email?.trim()) || Boolean(value.phone?.trim())),
+    { message: "Add an email address or phone number so we can respond." },
+  );
 
 export const submitQuickServiceEnquiry = createServerFn({ method: "POST" })
   .validator((input: unknown) => quickServiceInputSchema.parse(input))
@@ -2383,20 +2496,20 @@ export const submitQuickServiceEnquiry = createServerFn({ method: "POST" })
         ${id}, ${data.clientName}, ${data.email?.trim() || null}, ${data.phone?.trim() || null},
         ${data.service === "Event decor" ? "private" : "film"},
         1, 'signal', 'studio',
-        ${data.service === "Live sound"
-          ? "sound"
-          : data.service === "Stage setup"
-            ? "stage"
-            : data.service === "Event decor"
-              ? "decor"
-              : data.service === "Styling"
-                ? "brand"
-                : "film"},
+        ${
+          data.service === "Live sound"
+            ? "sound"
+            : data.service === "Stage setup"
+              ? "stage"
+              : data.service === "Event decor"
+                ? "decor"
+                : data.service === "Styling"
+                  ? "brand"
+                  : "film"
+        },
         ${data.location?.trim() || null},
         ${data.date?.trim() || null},
-        ${data.service === "Something else"
-          ? "Custom request"
-          : data.service},
+        ${data.service === "Something else" ? "Custom request" : data.service},
         ${data.message?.trim() || null},
         0, '[]'::jsonb,
         'quick_service', ${data.service}
@@ -2517,7 +2630,7 @@ export const listMyPublicEnquiries = createServerFn({ method: "GET" })
   .handler(async ({ context }) => {
     await ensureProfile(context.userId);
     const sql = await getSql();
-    const identities = await sql<{ email: string; "emailVerified": boolean }>`
+    const identities = await sql<{ email: string; emailVerified: boolean }>`
       select email, "emailVerified" from "user" where id = ${context.userId}
     `;
     const identity = identities[0];
@@ -2547,7 +2660,7 @@ export const claimMyPublicEnquiries = createServerFn({ method: "POST" })
   .handler(async ({ context }) => {
     await ensureProfile(context.userId);
     const sql = await getSql();
-    const identities = await sql<{ email: string; "emailVerified": boolean }>`
+    const identities = await sql<{ email: string; emailVerified: boolean }>`
       select email, "emailVerified" from "user" where id = ${context.userId}
     `;
     const identity = identities[0];
@@ -2716,7 +2829,7 @@ async function issueReceiptForInvoice(
     offline_cash: "Cash",
   };
   const paymentMethod = invoice.provider
-    ? offlinePaymentMethods[invoice.provider] ?? `${invoice.provider} online payment`
+    ? (offlinePaymentMethods[invoice.provider] ?? `${invoice.provider} online payment`)
     : invoice.kind === "deposit"
       ? "Deposit transfer"
       : "Bank transfer";
@@ -2978,11 +3091,7 @@ export const listOfflinePaymentReports = createServerFn({ method: "GET" })
 
 export const reviewOfflinePaymentReport = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((input: {
-    reportId: string;
-    decision: "confirm" | "reject";
-    note?: string;
-  }) => input)
+  .validator((input: { reportId: string; decision: "confirm" | "reject"; note?: string }) => input)
   .handler(async ({ context, data }) => {
     await requireAdmin(context.userId);
     if (!data || typeof data.reportId !== "string" || !data.reportId.trim()) {
@@ -3061,7 +3170,9 @@ export const reviewOfflinePaymentReport = createServerFn({ method: "POST" })
         const receipt = await issueReceiptForInvoice(sql, confirmed[0]);
         return { status: "confirmed" as const, reportId: data.reportId, receipt };
       }
-      throw new Error("The invoice was already paid or the reported amount does not match. The report remains unconfirmed.");
+      throw new Error(
+        "The invoice was already paid or the reported amount does not match. The report remains unconfirmed.",
+      );
     }
     const receipt = await issueReceiptForInvoice(sql, settled[0]);
     return { status: "confirmed" as const, reportId: data.reportId, receipt };
@@ -3076,7 +3187,8 @@ export const generateReceiptForInvoice = createServerFn({ method: "POST" })
     const rows = await sql<InvoiceRow>`select * from invoices where id = ${data.invoiceId}`;
     const invoice = rows[0];
     if (!invoice) throw new Error("Invoice not found");
-    if (invoice.status !== "paid") throw new Error("A receipt can only be issued for a confirmed paid invoice.");
+    if (invoice.status !== "paid")
+      throw new Error("A receipt can only be issued for a confirmed paid invoice.");
     return issueReceiptForInvoice(sql, invoice);
   });
 

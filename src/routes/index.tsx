@@ -1,21 +1,31 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { motion, useScroll, useTransform } from "motion/react";
 import { Aperture, ArrowRight, ArrowDown, Clapperboard, Layers3, Pause, Play } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Children, isValidElement, useEffect, useRef, useState, type ReactNode } from "react";
 import { SiteFooter, SiteNav } from "@/components/site/nav";
 import { Reveal } from "@/components/site/fx";
 import { buttonVariants } from "@/components/ui/button";
 import { PILLAR_LINE, SERVICES, WORK, type ServiceKey } from "@/data/catalog";
 import { catalogMediaUrl } from "@/data/catalog-media";
 import { getLivePulse } from "@/lib/server/studio";
-import { getPublishedHomepage } from "@/lib/server/homepage";
-import type { HomepageContent } from "@/lib/homepage-content";
+import { getPublishedCatalog } from "@/lib/server/catalog";
+import type { CatalogStory } from "@/lib/catalog-content";
+import { getFeaturedFilm } from "@/lib/homepage-film";
+import { DEFAULT_HOMEPAGE_SECTION_ORDER, type HomepageSection } from "@/lib/homepage-content";
+import { useWebsiteContent } from "@/components/site/use-website-content";
 
 export const Route = createFileRoute("/")({ component: Home });
 
 const HERO_WEBM_URL = catalogMediaUrl("hero/hero.webm");
 const HERO_MP4_URL = catalogMediaUrl("hero/hero.mp4");
 const HERO_POSTER_URL = catalogMediaUrl("hero/hero-poster.webp");
+const HOMEPAGE_DESTINATIONS = {
+  quick_request: "/quick-request",
+  match: "/match",
+  event_planner: "/look",
+  work: "/work",
+  film: "/work",
+} as const;
 
 const STORY: readonly {
   step: string;
@@ -48,25 +58,29 @@ const STORY: readonly {
 ];
 
 function Home() {
-  const [homepage, setHomepage] = useState<HomepageContent | null>(null);
+  const homepage = useWebsiteContent();
+  const [publishedStories, setPublishedStories] = useState<CatalogStory[]>([]);
   useEffect(() => {
     let active = true;
-    getPublishedHomepage()
-      .then((content) => {
-        if (active) setHomepage(content);
+    getPublishedCatalog()
+      .then((stories) => {
+        if (active) setPublishedStories(stories);
       })
-      .catch(() => {
-        if (active) setHomepage(null);
+      .catch((cause) => {
+        console.error("[homepage] Could not load published catalog stories", cause);
       });
     return () => {
       active = false;
     };
   }, []);
 
-  const featuredWork = WORK[0];
-  const featuredFilm = WORK.flatMap((story) =>
-    story.videos.filter((video) => video.kind === "film").map((video) => ({ story, video })),
-  )[0];
+  const availableStories = publishedStories.length ? publishedStories : WORK;
+  const selectedIds = homepage?.featuredStoryIds ?? [WORK[0]?.id, WORK[1]?.id, WORK[2]?.id].filter((id): id is string => Boolean(id));
+  const selectedStories = selectedIds
+    .map((id) => availableStories.find((story) => story.id === id))
+    .filter((story): story is (typeof availableStories)[number] => Boolean(story));
+  const featuredWork = selectedStories[0];
+  const featuredFilm = getFeaturedFilm(selectedStories, availableStories);
   const heroRef = useRef<HTMLDivElement>(null);
   const heroVideoRef = useRef<HTMLVideoElement>(null);
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
@@ -90,6 +104,14 @@ function Home() {
     body: step.body,
     services: step.services,
   })) ?? STORY;
+  const sectionOrder = homepage?.sectionOrder ?? DEFAULT_HOMEPAGE_SECTION_ORDER;
+  const sectionIsVisible = (section: HomepageSection) =>
+    homepage ? !homepage.hiddenSections.includes(section) : section !== "service-highlights";
+  const bookingPaths = homepage?.bookingPaths ?? [
+    { id: "quick_request" as const, destination: "quick_request" as const, context: "One clear need", title: "Book a service", description: "Request a shoot, decor, sound, stage, styling or equipment booking.", action: "Send a quick request" },
+    { id: "match" as const, destination: "match" as const, context: "Not sure what fits", title: "Help Me Choose", description: "Answer a few focused questions to find the right place to start.", action: "Find my starting point" },
+    { id: "event_planner" as const, destination: "event_planner" as const, context: "A larger event", title: "Plan the full event", description: "Shape the look, production and flow before discussing a complex booking.", action: "Plan my event" },
+  ];
 
   useEffect(() => {
     const motionPreference = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -124,8 +146,12 @@ function Home() {
     <div className="relative min-h-dvh overflow-x-hidden pt-16 md:pt-20">
       <SiteNav />
 
+      <main className="flex flex-col">
+      <OrderedHomepageSections order={sectionOrder}>
       <section
         ref={heroRef}
+        data-section="hero"
+        hidden={!sectionIsVisible("hero")}
         className="relative z-1 min-h-130 overflow-hidden md:h-[75dvh] md:min-h-140 md:max-h-170 lg:min-h-150"
       >
         <motion.div
@@ -134,7 +160,7 @@ function Home() {
         >
           <video
             ref={heroVideoRef}
-            key={heroWebmUrl}
+            key={`${heroWebmUrl}:${heroMp4Url}:${heroPosterUrl}`}
             className="size-full object-cover object-[92%_center] brightness-[1.12] contrast-[1.03] saturate-[1.04] ken-burn md:object-center"
             autoPlay={!prefersReducedMotion}
             muted
@@ -170,18 +196,27 @@ function Home() {
             </div>
             <div className="mt-6 flex flex-wrap items-center gap-3 md:mt-8">
               <Link
-                to="/quick-request"
+                to={HOMEPAGE_DESTINATIONS[homepage?.heroPrimaryDestination ?? "quick_request"]}
                 className={`${buttonVariants({ variant: "primary", size: "lg" })} cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2`}
               >
                 {homepage?.heroPrimaryLabel ?? "Book a service"}
                 <ArrowRight className="size-4" aria-hidden />
               </Link>
-              <a
-                href="#film-story"
-                className={`${buttonVariants({ variant: "line", size: "lg" })} cursor-pointer border-paper/25 bg-void/35 backdrop-blur-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2`}
-              >
-                {homepage?.heroSecondaryLabel ?? "Watch a film"}
-              </a>
+              {(homepage?.heroSecondaryDestination ?? "film") === "film" ? (
+                <a
+                  href="#film-story"
+                  className={`${buttonVariants({ variant: "line", size: "lg" })} cursor-pointer border-paper/25 bg-void/35 backdrop-blur-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2`}
+                >
+                  {homepage?.heroSecondaryLabel ?? "Watch a film"}
+                </a>
+              ) : (
+                <Link
+                  to={HOMEPAGE_DESTINATIONS[homepage?.heroSecondaryDestination ?? "work"]}
+                  className={`${buttonVariants({ variant: "line", size: "lg" })} cursor-pointer border-paper/25 bg-void/35 backdrop-blur-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2`}
+                >
+                  {homepage?.heroSecondaryLabel ?? "Watch a film"}
+                </Link>
+              )}
             </div>
           </div>
           <a
@@ -194,16 +229,20 @@ function Home() {
         </motion.div>
       </section>
 
-      <StatsTicker items={homepage?.ticker} />
+      <div data-section="ticker" hidden={!sectionIsVisible("ticker")}>
+        <StatsTicker items={homepage?.ticker} />
+      </div>
 
       {featuredFilm ? (
         <section
           id="film-story"
+          data-section="film"
+          hidden={!sectionIsVisible("film")}
           className="shell relative z-1 scroll-mt-24 py-12 md:max-w-[1180px] md:py-16"
           aria-labelledby="film-story-heading"
         >
           <div className="mb-5 flex items-end justify-between gap-4">
-            <p className="eyebrow text-blue-2">Film · A story in motion</p>
+            <p className="eyebrow text-blue-2">{homepage?.filmEyebrow ?? "Film · A story in motion"}</p>
             <span className="eyebrow whitespace-nowrap text-mist">01 / Featured film</span>
           </div>
 
@@ -230,11 +269,10 @@ function Home() {
                 id="film-story-heading"
                 className="mt-3 max-w-[12ch] font-serif text-3xl tracking-tighter text-paper md:text-4xl"
               >
-                The room empties. The story keeps moving.
+                {homepage?.filmTitle ?? "The room empties. The story keeps moving."}
               </h2>
               <p className="mt-4 text-sm leading-relaxed text-mist md:text-base">
-                One real production shows the finish, pacing and level of integration you can expect:
-                a moment is designed, delivered and carried beyond the live event.
+                {homepage?.filmDescription ?? "One real production shows the finish, pacing and level of integration you can expect: a moment is designed, delivered and carried beyond the live event."}
               </p>
               <p className="mt-4 border-t border-paper/10 pt-4 font-serif text-lg text-paper">
                 {featuredFilm.video.title}
@@ -245,7 +283,7 @@ function Home() {
                   search={{ services: "film" }}
                   className={`${buttonVariants({ variant: "primary", size: "lg" })} w-full cursor-pointer justify-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2`}
                 >
-                  Discuss this production
+                  {homepage?.filmActionLabel ?? "Discuss this production"}
                   <ArrowRight className="size-4" aria-hidden />
                 </Link>
                 <Link
@@ -253,7 +291,7 @@ function Home() {
                   search={{ media: "film" }}
                   className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 text-sm text-paper underline-offset-4 transition-colors hover:text-blue-2 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2"
                 >
-                  Browse all films
+                  {homepage?.filmBrowseLabel ?? "Browse all films"}
                   <ArrowRight className="size-4" aria-hidden />
                 </Link>
               </div>
@@ -264,6 +302,8 @@ function Home() {
 
       <section
         id="story"
+        data-section="story"
+        hidden={!sectionIsVisible("story")}
         className="relative z-1 scroll-mt-24 border-y border-paper/10 bg-ink/70 py-16 backdrop-blur-sm md:py-24"
         aria-labelledby="service-story-heading"
       >
@@ -315,57 +355,77 @@ function Home() {
         </div>
       </section>
 
-      <section className="shell relative z-1 py-12 md:py-16" aria-labelledby="start-heading">
+      <section data-section="service-highlights" hidden={!sectionIsVisible("service-highlights")} className="shell relative z-1 py-14 md:py-20" aria-labelledby="service-highlights-heading">
+        <div className="grid gap-4 md:grid-cols-[1fr_0.8fr] md:items-end">
+          <h2 id="service-highlights-heading" className="section-title leading-[0.92] tracking-[-0.07em]">
+            {homepage?.serviceHighlightsTitle ?? "One crew for every part of the production."}
+          </h2>
+          <p className="text-sm leading-relaxed text-mist md:text-base">
+            {homepage?.serviceHighlightsDescription ?? "Bring in one service or connect the pieces with a single production team."}
+          </p>
+        </div>
+        <div className="mt-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {homepage?.serviceHighlights.map((item, index) => (
+            <article key={`${item.service}-${index}`} className="glass glass-lift rounded-xl p-5">
+              <p className="eyebrow text-blue-2">{item.service}</p>
+              <h3 className="mt-3 font-serif text-2xl text-paper">{item.title}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-mist">{item.description}</p>
+              <Link to="/quick-request" className="mt-5 inline-flex min-h-11 items-center gap-2 text-sm text-blue-2 hover:underline">
+                {item.actionLabel}<ArrowRight className="size-4" aria-hidden />
+              </Link>
+            </article>
+          )) ?? null}
+          {!homepage ? SERVICES.map((service) => (
+            <article key={service.key} className="glass glass-lift rounded-xl p-5">
+              <p className="eyebrow text-blue-2">{service.label}</p>
+              <h3 className="mt-3 font-serif text-2xl text-paper">{service.label}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-mist">{service.line}</p>
+              <Link to="/quick-request" className="mt-5 inline-flex min-h-11 items-center gap-2 text-sm text-blue-2 hover:underline">
+                Request this service<ArrowRight className="size-4" aria-hidden />
+              </Link>
+            </article>
+          )) : null}
+        </div>
+      </section>
+
+      <section data-section="booking" hidden={!sectionIsVisible("booking")} className="shell relative z-1 py-12 md:py-16" aria-labelledby="start-heading">
         <Reveal>
-          <p className="eyebrow">Choose your next step</p>
+          <p className="eyebrow">{homepage?.bookingEyebrow ?? "Choose your next step"}</p>
           <h2
             id="start-heading"
             className="mt-3 max-w-[15ch] font-serif text-3xl tracking-tighter text-paper md:text-5xl"
           >
-            You do not need every detail ready.
+            {homepage?.bookingTitle ?? "You do not need every detail ready."}
           </h2>
         </Reveal>
         <p className="mt-4 max-w-2xl text-base leading-relaxed text-mist md:text-lg">
-          Start from the stage you are at. We will help bring the brief, production and story together.
+          {homepage?.bookingDescription ?? "Start from the stage you are at. We will help bring the brief, production and story together."}
         </p>
         <div className="mt-6 grid gap-3 md:grid-cols-3">
-          <Reveal className="h-full">
-            <StartPathCard
-              to="/quick-request"
-              icon={<Clapperboard className="size-5 text-blue-2" aria-hidden />}
-              context="One clear need"
-              title="Book a service"
-              description="Request a shoot, decor, sound, stage, styling or equipment booking."
-              action="Send a quick request"
-            />
-          </Reveal>
-          <Reveal delay={0.06} className="h-full">
-            <StartPathCard
-              to="/match"
-              icon={<Aperture className="size-5 text-blue-2" aria-hidden />}
-              context="Not sure what fits"
-              title="Help Me Choose"
-              description="Answer a few focused questions to find the right place to start."
-              action="Find my starting point"
-            />
-          </Reveal>
-          <Reveal delay={0.12} className="h-full">
-            <StartPathCard
-              to="/look"
-              icon={<Layers3 className="size-5 text-blue-2" aria-hidden />}
-              context="A larger event"
-              title="Plan the full event"
-              description="Shape the look, production and flow before discussing a complex booking."
-              action="Plan my event"
-            />
-          </Reveal>
+          {bookingPaths.map((path, index) => (
+            <Reveal key={path.id} delay={index * 0.06} className="h-full">
+              <StartPathCard
+                to={HOMEPAGE_DESTINATIONS[path.destination]}
+                icon={path.id === "quick_request"
+                  ? <Clapperboard className="size-5 text-blue-2" aria-hidden />
+                  : path.id === "match"
+                    ? <Aperture className="size-5 text-blue-2" aria-hidden />
+                    : <Layers3 className="size-5 text-blue-2" aria-hidden />}
+                context={path.context}
+                title={path.title}
+                description={path.description}
+                action={path.action}
+              />
+            </Reveal>
+          ))}
         </div>
       </section>
 
-      <section className="shell relative z-1 py-20 md:py-28">
+      <section data-section="featured-work" hidden={!sectionIsVisible("featured-work")} className="shell relative z-1 py-20 md:py-28">
         <Reveal>
-          <Header title="See what each kind of moment can become." />
+          <Header title={homepage?.featuredTitle ?? "See what each kind of moment can become."} />
         </Reveal>
+        <p className="mt-4 max-w-2xl text-sm leading-relaxed text-mist">{homepage?.featuredDescription ?? "Explore selected stories from our work."}</p>
         <div className="mt-8 grid gap-4 grid-cols-1 md:grid-cols-12">
           {featuredWork ? (
             <Reveal className="md:col-span-7">
@@ -392,7 +452,7 @@ function Home() {
             </Reveal>
           ) : null}
           <div className="grid gap-4 md:col-span-5">
-            {WORK.slice(1, 3).map((w, i) => (
+            {selectedStories.slice(1, 3).map((w, i) => (
               <Reveal key={w.id} delay={0.08 + i * 0.06}>
                 <Link
                   to="/cases/$slug"
@@ -423,29 +483,79 @@ function Home() {
             to="/work"
             className="text-sm text-blue-2 underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2"
           >
-            Explore all catalog stories →
+            {homepage?.featuredLinkLabel ?? "Explore all catalog stories"} →
           </Link>
         </div>
       </section>
 
-      {pulseLoadError ? (
-        <p role="status" className="shell mt-4 text-sm text-mist">
-          Live event status could not be loaded. Please try again later.
-        </p>
-      ) : null}
-      {pulseId ? (
-        <div className="shell relative z-1 pb-8">
-          <Link
-            to="/live/$projectId"
-            params={{ projectId: pulseId }}
-            className="inline-flex min-h-11 items-center gap-2 text-sm text-blue-2 underline-offset-4 hover:underline"
-          >
-            View the live event <ArrowRight className="size-4" aria-hidden />
-          </Link>
-        </div>
+      {homepage?.testimonials.length ? (
+        <section data-section="testimonials" hidden={!sectionIsVisible("testimonials")} className="shell relative z-1 py-14 md:py-20" aria-labelledby="testimonials-heading">
+          <Header title={homepage.testimonialsTitle} />
+          <div className="mt-7 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {homepage.testimonials.map((item, index) => (
+              <figure key={`${item.name}-${index}`} className="rounded-xl border border-paper/10 bg-ink/70 p-5">
+                <blockquote className="font-serif text-xl leading-relaxed text-paper">“{item.quote}”</blockquote>
+                <figcaption className="mt-5 border-t border-paper/10 pt-3 text-sm text-mist">
+                  <span className="font-medium text-paper">{item.name}</span>
+                  {item.attribution ? <span> · {item.attribution}</span> : null}
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        </section>
       ) : null}
 
-      <section className="relative z-1 border-t border-paper/10 bg-ink/70 backdrop-blur-sm">
+      {homepage?.faqs.length ? (
+        <section data-section="faq" hidden={!sectionIsVisible("faq")} className="shell relative z-1 py-14 md:py-20" aria-labelledby="faq-heading">
+          <h2 id="faq-heading" className="section-title leading-[0.92] tracking-[-0.07em]">{homepage.faqTitle}</h2>
+          <div className="mt-7 grid gap-3">
+            {homepage.faqs.map((item, index) => (
+              <details key={`${item.question}-${index}`} className="group rounded-xl border border-paper/10 bg-ink/70 p-4">
+                <summary className="min-h-11 cursor-pointer list-none pr-8 font-medium text-paper marker:hidden focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2">
+                  {item.question}
+                </summary>
+                <p className="max-w-3xl pt-2 text-sm leading-relaxed text-mist">{item.answer}</p>
+              </details>
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {homepage?.announcement.enabled && homepage.announcement.title ? (
+        <section data-section="announcement" hidden={!sectionIsVisible("announcement")} className="shell relative z-1 py-10 md:py-14">
+          <div className="rounded-2xl border border-blue-2/30 bg-linear-to-br from-blue-2/10 to-ink p-6 md:p-10">
+            {homepage.announcement.eyebrow ? <p className="eyebrow text-blue-2">{homepage.announcement.eyebrow}</p> : null}
+            <h2 className="mt-3 max-w-3xl font-serif text-3xl text-paper md:text-5xl">{homepage.announcement.title}</h2>
+            {homepage.announcement.description ? <p className="mt-3 max-w-2xl text-sm leading-relaxed text-mist md:text-base">{homepage.announcement.description}</p> : null}
+            {homepage.announcement.actionLabel ? (
+              <Link to={HOMEPAGE_DESTINATIONS[homepage.announcement.destination]} className={`${buttonVariants({ variant: "primary", size: "lg" })} mt-5`}>
+                {homepage.announcement.actionLabel}<ArrowRight className="size-4" aria-hidden />
+              </Link>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
+
+      <section data-section="live" hidden={!sectionIsVisible("live")} className="relative z-1">
+        {pulseLoadError ? (
+          <p role="status" className="shell mt-4 text-sm text-mist">
+            Live event status could not be loaded. Please try again later.
+          </p>
+        ) : null}
+        {pulseId ? (
+          <div className="shell relative z-1 pb-8">
+            <Link
+              to="/live/$projectId"
+              params={{ projectId: pulseId }}
+              className="inline-flex min-h-11 items-center gap-2 text-sm text-blue-2 underline-offset-4 hover:underline"
+            >
+              View the live event <ArrowRight className="size-4" aria-hidden />
+            </Link>
+          </div>
+        ) : null}
+      </section>
+
+      <section data-section="closing" hidden={!sectionIsVisible("closing")} className="relative z-1 border-t border-paper/10 bg-ink/70 backdrop-blur-sm">
         <div className="shell py-12 text-center md:py-16">
           <Reveal>
             <h2 className="mx-auto max-w-4xl font-serif text-4xl text-paper md:text-5xl lg:text-6xl">
@@ -453,14 +563,14 @@ function Home() {
             </h2>
             <div className="mt-6 flex flex-wrap justify-center gap-3">
               <Link
-                to="/quick-request"
+                to={HOMEPAGE_DESTINATIONS[homepage?.closingPrimaryDestination ?? "quick_request"]}
                 className={`${buttonVariants({ variant: "primary", size: "lg" })} cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2`}
               >
                 {homepage?.closingPrimaryLabel ?? "Book a service"}
                 <ArrowRight className="size-4" aria-hidden />
               </Link>
               <Link
-                to="/work"
+                to={HOMEPAGE_DESTINATIONS[homepage?.closingSecondaryDestination ?? "work"]}
                 className={`${buttonVariants({ variant: "line", size: "lg" })} cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-2`}
               >
                 {homepage?.closingSecondaryLabel ?? "Browse the work"}
@@ -469,10 +579,28 @@ function Home() {
           </Reveal>
         </div>
       </section>
+      </OrderedHomepageSections>
+      </main>
 
       <SiteFooter />
     </div>
   );
+}
+
+function OrderedHomepageSections({
+  order,
+  children,
+}: {
+  order: readonly HomepageSection[];
+  children: ReactNode;
+}) {
+  const sections = new Map<HomepageSection, ReactNode>();
+  Children.forEach(children, (child) => {
+    if (!isValidElement<{ "data-section"?: HomepageSection }>(child)) return;
+    const section = child.props["data-section"];
+    if (section) sections.set(section, child);
+  });
+  return <>{order.map((section) => sections.get(section))}</>;
 }
 
 function Header({ title }: { title: string }) {

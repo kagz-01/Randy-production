@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  isApprovedCatalogPublicMediaUrl,
+  isCatalogMediaReference,
+} from "./catalog-media-assets.ts";
 
 export const STUDIO_EVENT_TIME_ZONE = "Africa/Nairobi";
 
@@ -43,6 +47,14 @@ function isHttpUrl(value: string) {
   }
 }
 
+function hasMediaExtension(value: string, extension: string) {
+  try {
+    return new URL(value).pathname.toLowerCase().endsWith(extension);
+  } catch {
+    return false;
+  }
+}
+
 function isValidLocalDateTime(value: string) {
   const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value);
   if (!match) return false;
@@ -71,6 +83,45 @@ const safeUrlSchema = z
   .trim()
   .max(2048, "Links must be 2048 characters or fewer.")
   .refine((value) => !value || isHttpUrl(value), "Use a valid http or https link.");
+const eventMediaUrlSchema = z
+  .string()
+  .trim()
+  .max(2048, "Media links must be 2048 characters or fewer.")
+  .refine(
+    (value) => !value || isCatalogMediaReference(value) || isApprovedCatalogPublicMediaUrl(value),
+    "Event media must use an approved public Storage URL or a verified private upload.",
+  );
+const eventImageUrlSchema = eventMediaUrlSchema.refine(
+  (value) => !value || isCatalogMediaReference(value) || hasMediaExtension(value, ".webp"),
+  "Event gallery images must be WebP files.",
+);
+const eventVideoUrlSchema = eventMediaUrlSchema.refine(
+  (value) => !value || isCatalogMediaReference(value) || hasMediaExtension(value, ".webm"),
+  "Event videos must be WebM files.",
+);
+const eventCoverUrlSchema = z
+  .string()
+  .trim()
+  .max(2048, "Media links must be 2048 characters or fewer.")
+  .refine(
+    (value) => !value || isCatalogMediaReference(value) || isHttpUrl(value),
+    "Use a valid event image URL or a verified private upload.",
+  );
+
+export const studioEventImageSchema = z
+  .object({
+    url: eventImageUrlSchema,
+    alt: z.string().trim().max(200),
+  })
+  .strict();
+export const studioEventVideoSchema = z
+  .object({
+    src: eventVideoUrlSchema,
+    title: z.string().trim().max(160),
+  })
+  .strict();
+export type StudioEventImage = z.infer<typeof studioEventImageSchema>;
+export type StudioEventVideo = z.infer<typeof studioEventVideoSchema>;
 
 export const studioEventInputSchema = z
   .object({
@@ -87,8 +138,10 @@ export const studioEventInputSchema = z
     venueName: z.string().trim().max(180),
     venueAddress: z.string().trim().max(300),
     venueMapUrl: safeUrlSchema,
-    coverImageUrl: safeUrlSchema,
+    coverImageUrl: eventCoverUrlSchema,
     coverImageAlt: z.string().trim().max(200),
+    galleryImages: z.array(studioEventImageSchema).max(12).default([]),
+    videos: z.array(studioEventVideoSchema).max(3).default([]),
     partnerName: z.string().trim().max(160),
     partnerUrl: safeUrlSchema,
     ticketProviderName: z.string().trim().max(160),
@@ -150,6 +203,24 @@ export const studioEventInputSchema = z
         message: "Add a partner name for the partner link.",
       });
     }
+    event.galleryImages.forEach((image, index) => {
+      if (image.url && !image.alt) {
+        context.addIssue({
+          code: "custom",
+          path: ["galleryImages", index, "alt"],
+          message: "Describe each event gallery image for accessibility.",
+        });
+      }
+    });
+    event.videos.forEach((video, index) => {
+      if (video.src && !video.title) {
+        context.addIssue({
+          code: "custom",
+          path: ["videos", index, "title"],
+          message: "Add a title for each event video.",
+        });
+      }
+    });
   });
 
 export type StudioEventInput = z.infer<typeof studioEventInputSchema>;
@@ -173,6 +244,8 @@ export type StudioEventRow = {
   venue_map_url: string;
   cover_image_url: string;
   cover_image_alt: string;
+  gallery_images: StudioEventImage[];
+  videos: StudioEventVideo[];
   partner_name: string;
   partner_url: string;
   ticket_provider_name: string;
@@ -193,6 +266,8 @@ export type PublicStudioEventCard = Omit<
   | "age_guidance"
   | "accessibility"
   | "ticket_provider_name"
+  | "gallery_images"
+  | "videos"
 >;
 
 export function studioEventDateTimeToIso(value: string) {

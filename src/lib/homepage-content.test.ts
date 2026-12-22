@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { homepageContentSchema } from "./homepage-content.ts";
+import {
+  DEFAULT_HOMEPAGE_SECTION_ORDER,
+  HOMEPAGE_SECTIONS,
+  homepageContentSchema,
+} from "./homepage-content.ts";
 
 test("homepage CMS validates complete content and three story moments", () => {
   const content = {
@@ -30,9 +34,42 @@ test("homepage CMS validates complete content and three story moments", () => {
     closingSecondaryLabel: "Browse",
   };
 
-  assert.equal(homepageContentSchema.parse(content).steps.length, 3);
+  const parsed = homepageContentSchema.parse(content);
+  assert.equal(parsed.steps.length, 3);
+  assert.deepEqual(parsed.sectionOrder, DEFAULT_HOMEPAGE_SECTION_ORDER);
+  assert.equal(parsed.bookingPaths.length, 3);
+  assert.equal(parsed.whatsappNumber, "254758567949");
+  assert.deepEqual(parsed.featuredStoryIds, [
+    "garden-of-expectation",
+    "live-stage-collection",
+    "red-light-performance",
+  ]);
+  assert.equal(HOMEPAGE_SECTIONS.length, parsed.sectionOrder.length);
+  const reordered = homepageContentSchema.parse({
+    ...content,
+    sectionOrder: [...DEFAULT_HOMEPAGE_SECTION_ORDER.slice(1), DEFAULT_HOMEPAGE_SECTION_ORDER[0]],
+  });
+  assert.equal(reordered.sectionOrder.at(-1), DEFAULT_HOMEPAGE_SECTION_ORDER[0]);
   assert.throws(
-    () => homepageContentSchema.parse({ ...content, steps: content.steps.slice(0, 2) }),
+    () => homepageContentSchema.parse({ ...content, steps: [] }),
     /too_small|Invalid/i,
+  );
+  assert.throws(
+    () => homepageContentSchema.parse({
+      ...content,
+      sectionOrder: [...DEFAULT_HOMEPAGE_SECTION_ORDER.slice(1), DEFAULT_HOMEPAGE_SECTION_ORDER[1]],
+    }),
+    /exactly once|Invalid/i,
+  );
+  assert.throws(
+    () => homepageContentSchema.parse({
+      ...content,
+      socialLinks: { instagram: "javascript:alert(1)", facebook: "", tiktok: "", youtube: "", linkedin: "" },
+    }),
+    /valid http or https/i,
+  );
+  assert.throws(
+    () => homepageContentSchema.parse({ ...content, whatsappNumber: "https://wa.me/example" }),
+    /Invalid/i,
   );
 });

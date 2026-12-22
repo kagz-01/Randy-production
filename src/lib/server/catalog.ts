@@ -14,7 +14,6 @@ import {
   type CatalogStoryRevision,
 } from "@/lib/catalog-content";
 import {
-  CATALOG_MEDIA_CONTENT_TYPES,
   CATALOG_MEDIA_STAGING_BUCKET,
   catalogMediaReferences,
   catalogMediaTypeDetails,
@@ -51,8 +50,12 @@ const rollbackInputSchema = z
 const catalogMediaUploadInputSchema = z
   .object({
     originalName: z.string().trim().min(1).max(255),
-    contentType: z.enum(CATALOG_MEDIA_CONTENT_TYPES),
-    byteSize: z.number().int().positive().max(250 * 1024 * 1024),
+    contentType: z.enum(["image/webp", "video/webm"]),
+    byteSize: z
+      .number()
+      .int()
+      .positive()
+      .max(250 * 1024 * 1024),
   })
   .strict();
 const catalogMediaPreviewInputSchema = z
@@ -171,7 +174,7 @@ export async function findCatalogMediaAssets(
       throw new Error(`"${row.original_name}" has not been verified for use yet.`);
     }
     if (!canManageAllCatalogMedia(access) && row.created_by !== userId) {
-      throw new Error("Content Editors can only use media they uploaded.");
+      throw new Error("You can only use media that you uploaded.");
     }
   }
   return rows;
@@ -194,10 +197,12 @@ async function markCatalogMediaForDeletion(
     const asset = rows[0];
     if (!asset) throw new Error("This media asset no longer exists.");
     if (!canManageAllCatalogMedia(access) && asset.created_by !== userId) {
-      throw new Error("Content Editors can only remove media they uploaded.");
+      throw new Error("You can only remove media that you uploaded.");
     }
     if (await catalogMediaAssetIsReferenced(transaction, asset)) {
-      throw new Error("This media is referenced by catalog content or revision history. Remove those references before deleting it.");
+      throw new Error(
+        "This media is referenced by website or event content. Remove those references before deleting it.",
+      );
     }
     if (asset.status !== "deleting") {
       const marked = await transaction<{ id: string }>`
@@ -240,7 +245,9 @@ async function removeCatalogMediaAsset(
       throw new Error("The media deletion state changed. Refresh and retry cleanup.");
     }
     if (await catalogMediaAssetIsReferenced(transaction, current)) {
-      throw new Error("Catalog content now references this media. The storage object was removed, but the asset record is retained for review.");
+      throw new Error(
+        "Website or event content now references this media. The storage object was removed, but the asset record is retained for review.",
+      );
     }
     await transaction`
       delete from catalog_media_assets where id = ${assetId} and status = 'deleting'
@@ -263,13 +270,28 @@ export async function promoteDraftMedia(
 ): Promise<CatalogStoryContent> {
   const assetIds = catalogMediaReferences(content);
   if (!assetIds.length) return content;
-  const assets = await findCatalogMediaAssets(sql, assetIds, userId, access);
-  const storage = await import("@/lib/catalog-storage.server");
-  const publicPaths = new Map<string, string>();
+  const publicUrls = await promoteStagedMediaAssets(sql, assetIds, userId, access);
+  return resolveCatalogMediaReferences(content, (assetId) => {
+    const url = publicUrls.get(assetId.toLowerCase());
+    if (!url) throw new Error("A media asset could not be promoted.");
+    return url;
+  });
+}
 
+export async function promoteStagedMediaAssets(
+  sql: Sql,
+  assetIds: string[],
+  userId: string,
+  access: AdminAccess,
+): Promise<Map<string, string>> {
+  const uniqueIds = [...new Set(assetIds.map((id) => id.toLowerCase()))];
+  if (!uniqueIds.length) return new Map();
+  const assets = await findCatalogMediaAssets(sql, uniqueIds, userId, access);
+  const storage = await import("@/lib/catalog-storage.server");
+  const publicUrls = new Map<string, string>();
   for (const asset of assets) {
     if (asset.status === "published" && asset.public_path) {
-      publicPaths.set(asset.id.toLowerCase(), asset.public_path);
+      publicUrls.set(asset.id.toLowerCase(), storage.publicCatalogMediaUrl(asset.public_path));
       continue;
     }
     const extension = catalogMediaTypeDetails(asset.content_type).extension;
@@ -294,14 +316,9 @@ export async function promoteDraftMedia(
         throw new Error(`"${asset.original_name}" could not be marked as published media.`);
       }
     }
-    publicPaths.set(asset.id.toLowerCase(), destinationPath);
+    publicUrls.set(asset.id.toLowerCase(), storage.publicCatalogMediaUrl(destinationPath));
   }
-
-  return resolveCatalogMediaReferences(content, (assetId) => {
-    const path = publicPaths.get(assetId.toLowerCase());
-    if (!path) throw new Error("A media asset could not be promoted.");
-    return storage.publicCatalogMediaUrl(path);
-  });
+  return publicUrls;
 }
 
 async function getAdminStories(sql: Sql): Promise<CatalogAdminStory[]> {
@@ -355,7 +372,7 @@ export const listAdminCatalog = createServerFn({ method: "GET" })
 export const listCatalogMediaAssets = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
-    const access = await requireAdminPermission(context.userId, "content.write");
+    const access = await requireAdminPermission(context.userId, "media.manage");
     const sql = await getSql();
     const ownerFilter = canManageAllCatalogMedia(access) ? "" : "and asset.created_by = $1";
     const rows = await sql.query<CatalogMediaLibraryRow>(
@@ -379,6 +396,21 @@ export const listCatalogMediaAssets = createServerFn({ method: "GET" })
                 asset.public_path is not null
                 and position(lower(asset.public_path) in lower(revision.content::text)) > 0
               )
+          ) + (
+            select count(*)::integer from studio_events event
+            where position(lower('catalog-media://' || asset.id::text) in lower(jsonb_build_object(
+              'cover_image_url', event.cover_image_url,
+              'gallery_images', event.gallery_images,
+              'videos', event.videos
+            )::text)) > 0
+              or (
+                asset.public_path is not null
+                and position(lower(asset.public_path) in lower(jsonb_build_object(
+                  'cover_image_url', event.cover_image_url,
+                  'gallery_images', event.gallery_images,
+                  'videos', event.videos
+                )::text)) > 0
+              )
           ) as reference_count
         from catalog_media_assets asset
         ${ownerFilter}
@@ -393,7 +425,7 @@ export const deleteCatalogMediaAsset = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => catalogMediaDeleteInputSchema.parse(input))
   .handler(async ({ context, data }) => {
-    const access = await requireAdminPermission(context.userId, "content.write");
+    const access = await requireAdminPermission(context.userId, "media.manage");
     const sql = await getSql();
     await removeCatalogMediaAsset(sql, data.assetId, context.userId, access);
     return { ok: true as const };
@@ -403,7 +435,7 @@ export const createCatalogMediaUpload = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => catalogMediaUploadInputSchema.parse(input))
   .handler(async ({ context, data }) => {
-    await requireAdminPermission(context.userId, "content.write");
+    await requireAdminPermission(context.userId, "media.manage");
     const { extension } = catalogMediaTypeDetails(data.contentType);
     validateCatalogMediaSize(data.contentType, data.byteSize);
     const originalName = data.originalName
@@ -449,7 +481,7 @@ export const completeCatalogMediaUpload = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => mediaAssetIdSchema.parse(input))
   .handler(async ({ context, data: assetId }) => {
-    await requireAdminPermission(context.userId, "content.write");
+    await requireAdminPermission(context.userId, "media.manage");
     const sql = await getSql();
     const rows = await sql<CatalogMediaDbRow>`
       select id, created_by, original_name, content_type, byte_size,
@@ -518,7 +550,7 @@ export const getCatalogMediaPreviewUrls = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => catalogMediaPreviewInputSchema.parse(input))
   .handler(async ({ context, data }) => {
-    const access = await requireAdminPermission(context.userId, "content.read");
+    const access = await requireAdminPermission(context.userId, "media.manage");
     if (!data.assetIds.length) return {} as Record<string, string>;
     const sql = await getSql();
     const assets = await findCatalogMediaAssets(sql, data.assetIds, context.userId, access);

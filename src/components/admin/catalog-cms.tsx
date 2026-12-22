@@ -16,8 +16,6 @@ import {
 } from "@/lib/catalog-media-assets";
 import {
   archiveCatalogStory,
-  completeCatalogMediaUpload,
-  createCatalogMediaUpload,
   deleteCatalogMediaAsset,
   getCatalogMediaPreviewUrls,
   listAdminCatalog,
@@ -31,6 +29,8 @@ import {
 } from "@/lib/server/catalog";
 import { getMyAdminAccess } from "@/lib/server/studio";
 import { hasAdminPermission } from "@/lib/admin-access";
+import { uploadAdminMedia } from "@/lib/admin-media-upload";
+import { mediaGuidance, type MediaProgress, type MediaPurpose } from "@/lib/media-preparation";
 
 const EMPTY_CONTENT: CatalogStoryContent = {
   title: "",
@@ -59,7 +59,9 @@ function revisionLabel(revision: CatalogStoryRevision) {
 
 export function CatalogCms() {
   const [stories, setStories] = useState<CatalogAdminStory[]>([]);
-  const [mediaAssets, setMediaAssets] = useState<Awaited<ReturnType<typeof listCatalogMediaAssets>>>([]);
+  const [mediaAssets, setMediaAssets] = useState<
+    Awaited<ReturnType<typeof listCatalogMediaAssets>>
+  >([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [content, setContent] = useState<CatalogStoryContent>(EMPTY_CONTENT);
   const [revisions, setRevisions] = useState<CatalogStoryRevision[]>([]);
@@ -70,6 +72,7 @@ export function CatalogCms() {
   const [canPublish, setCanPublish] = useState(false);
   const [isAdminUser, setIsAdminUser] = useState(false);
   const [uploadingField, setUploadingField] = useState<string | null>(null);
+  const [uploadProgress, setUploadProgress] = useState<MediaProgress | null>(null);
   const [removingAssetId, setRemovingAssetId] = useState<string | null>(null);
   const [previewUrls, setPreviewUrls] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
@@ -81,10 +84,7 @@ export function CatalogCms() {
   );
   const previewContent = useMemo(
     () =>
-      resolveCatalogMediaReferences(
-        content,
-        (assetId) => previewUrls[assetId.toLowerCase()] ?? "",
-      ),
+      resolveCatalogMediaReferences(content, (assetId) => previewUrls[assetId.toLowerCase()] ?? ""),
     [content, previewUrls],
   );
   const currentDraftMedia = useMemo(() => new Set(catalogMediaReferences(content)), [content]);
@@ -168,27 +168,25 @@ export function CatalogCms() {
   ) {
     setUploadingField(field);
     try {
-      const upload = await createCatalogMediaUpload({
-        data: { originalName: file.name, contentType: file.type, byteSize: file.size },
-      });
-      const response = await fetch(upload.signedUrl, {
-        method: "PUT",
-        headers: {
-          "content-type": upload.contentType,
-          "x-upsert": "false",
-        },
-        body: file,
-      });
-      if (!response.ok) throw new Error(`Storage upload failed (${response.status}).`);
-      await completeCatalogMediaUpload({ data: upload.assetId });
-      const reference = `catalog-media://${upload.assetId}`;
+      const purpose: MediaPurpose =
+        field === "cover"
+          ? "catalogCover"
+          : field === "gallery"
+            ? "catalogGallery"
+            : field.endsWith("-poster")
+              ? "catalogVideoPoster"
+              : "catalogVideo";
+      const reference = await uploadAdminMedia(file, purpose, setUploadProgress);
       onUploaded(reference);
       setPreviewUrls({});
       setPreview(false);
       try {
         setMediaAssets(await listCatalogMediaAssets());
       } catch (refreshError) {
-        console.error("[catalog-cms] Uploaded media, but could not refresh the media library", refreshError);
+        console.error(
+          "[catalog-cms] Uploaded media, but could not refresh the media library",
+          refreshError,
+        );
         toast.error("Upload completed, but the media library could not be refreshed.");
         return;
       }
@@ -198,6 +196,7 @@ export function CatalogCms() {
       toast.error(cause instanceof Error ? cause.message : "The media could not be uploaded.");
     } finally {
       setUploadingField(null);
+      setUploadProgress(null);
     }
   }
 
@@ -213,7 +212,9 @@ export function CatalogCms() {
       setPreview(true);
     } catch (cause) {
       console.error("[catalog-cms] Could not create private media previews", cause);
-      toast.error(cause instanceof Error ? cause.message : "Draft media preview could not be loaded.");
+      toast.error(
+        cause instanceof Error ? cause.message : "Draft media preview could not be loaded.",
+      );
     }
   }
 
@@ -246,10 +247,15 @@ export function CatalogCms() {
       setMediaAssets(await listCatalogMediaAssets());
       refreshed = true;
     } catch (refreshError) {
-      console.error("[catalog-cms] Could not refresh the media library after removal", refreshError);
-      toast.error(removed
-        ? "Media was removed, but the library could not be refreshed."
-        : "The media library could not be refreshed.");
+      console.error(
+        "[catalog-cms] Could not refresh the media library after removal",
+        refreshError,
+      );
+      toast.error(
+        removed
+          ? "Media was removed, but the library could not be refreshed."
+          : "The media library could not be refreshed.",
+      );
     }
     if (removed && refreshed) toast.success("Unused media and its storage objects were removed.");
     setRemovingAssetId(null);
@@ -352,7 +358,9 @@ export function CatalogCms() {
       toast.success("Catalog order updated.");
     } catch (cause) {
       console.error("[catalog-cms] Could not reorder catalog", cause);
-      toast.error(cause instanceof Error ? cause.message : "The catalog order could not be updated.");
+      toast.error(
+        cause instanceof Error ? cause.message : "The catalog order could not be updated.",
+      );
     }
   }
 
@@ -392,7 +400,13 @@ export function CatalogCms() {
               </Link>
             )}
             {canWrite ? (
-              <Button type="button" variant="primary" className="min-h-11" disabled={uploadingField !== null} onClick={startNewStory}>
+              <Button
+                type="button"
+                variant="primary"
+                className="min-h-11"
+                disabled={uploadingField !== null}
+                onClick={startNewStory}
+              >
                 <Plus className="size-4" aria-hidden="true" />
                 New story
               </Button>
@@ -401,18 +415,31 @@ export function CatalogCms() {
         </div>
 
         {error ? (
-          <p role="alert" className="mb-5 rounded-lg border border-red-400/20 bg-red-400/5 p-4 text-sm text-red-200">
+          <p
+            role="alert"
+            className="mb-5 rounded-lg border border-red-400/20 bg-red-400/5 p-4 text-sm text-red-200"
+          >
             {error}
           </p>
         ) : null}
-        {loading ? <p role="status" className="py-8 text-sm text-mist">Loading catalog…</p> : null}
+        {loading ? (
+          <p role="status" className="py-8 text-sm text-mist">
+            Loading catalog…
+          </p>
+        ) : null}
 
         {authorized ? (
           <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(15rem,0.7fr)_minmax(0,1.3fr)]">
             <aside className="min-w-0 rounded-xl border border-paper/10 bg-ink/60 p-4">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="font-serif text-xl">Stories</h2>
-                <Button type="button" variant="line" size="sm" disabled={uploadingField !== null} onClick={() => void load(selectedId)}>
+                <Button
+                  type="button"
+                  variant="line"
+                  size="sm"
+                  disabled={uploadingField !== null}
+                  onClick={() => void load(selectedId)}
+                >
                   Refresh
                 </Button>
               </div>
@@ -426,12 +453,19 @@ export function CatalogCms() {
                         onClick={() => selectStory(story)}
                         aria-current={selectedId === story.id ? "page" : undefined}
                         className={`min-h-11 min-w-0 flex-1 rounded-lg px-3 py-2 text-left focus-visible:outline-2 focus-visible:outline-blue-2 disabled:opacity-50 ${
-                          selectedId === story.id ? "bg-blue/10 text-paper" : "text-mist hover:bg-paper/5 hover:text-paper"
+                          selectedId === story.id
+                            ? "bg-blue/10 text-paper"
+                            : "text-mist hover:bg-paper/5 hover:text-paper"
                         }`}
                       >
-                        <span className="block truncate text-sm font-medium">{story.content.title}</span>
+                        <span className="block truncate text-sm font-medium">
+                          {story.content.title}
+                        </span>
                         <span className="mt-1 block text-xs capitalize text-mist">
-                          {story.status}{story.has_draft && story.status === "published" ? " · draft changes" : ""}
+                          {story.status}
+                          {story.has_draft && story.status === "published"
+                            ? " · draft changes"
+                            : ""}
                         </span>
                       </button>
                       <div className="flex shrink-0">
@@ -447,7 +481,12 @@ export function CatalogCms() {
                         <button
                           type="button"
                           aria-label={`Move ${story.content.title} down`}
-                          disabled={!canWrite || index === stories.length - 1 || saving || uploadingField !== null}
+                          disabled={
+                            !canWrite ||
+                            index === stories.length - 1 ||
+                            saving ||
+                            uploadingField !== null
+                          }
                           onClick={() => void moveStory(story.id, 1)}
                           className="flex size-10 items-center justify-center rounded-md text-mist hover:bg-paper/5 hover:text-paper disabled:opacity-40"
                         >
@@ -480,25 +519,49 @@ export function CatalogCms() {
                     {preview ? "Edit draft" : "Preview"}
                   </Button>
                   {canWrite ? (
-                    <Button type="button" variant="line" className="min-h-11" disabled={saving || uploadingField !== null} onClick={() => void saveDraft()}>
+                    <Button
+                      type="button"
+                      variant="line"
+                      className="min-h-11"
+                      disabled={saving || uploadingField !== null}
+                      onClick={() => void saveDraft()}
+                    >
                       <Save className="size-4" aria-hidden="true" />
                       Save draft
                     </Button>
                   ) : null}
                   {canWrite && selectedStory?.status === "archived" ? (
-                    <Button type="button" variant="primary" className="min-h-11" disabled={saving || uploadingField !== null} onClick={() => void restoreStory()}>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      className="min-h-11"
+                      disabled={saving || uploadingField !== null}
+                      onClick={() => void restoreStory()}
+                    >
                       <RotateCcw className="size-4" aria-hidden="true" />
                       Restore
                     </Button>
                   ) : null}
                   {canPublish && selectedStory?.status !== "archived" ? (
-                    <Button type="button" variant="primary" className="min-h-11" disabled={saving || uploadingField !== null} onClick={() => void publishDraft()}>
+                    <Button
+                      type="button"
+                      variant="primary"
+                      className="min-h-11"
+                      disabled={saving || uploadingField !== null}
+                      onClick={() => void publishDraft()}
+                    >
                       <Send className="size-4" aria-hidden="true" />
                       Publish
                     </Button>
                   ) : null}
                   {canWrite && selectedStory && selectedStory.status !== "archived" ? (
-                    <Button type="button" variant="line" className="min-h-11" disabled={saving || uploadingField !== null} onClick={() => void archiveStory()}>
+                    <Button
+                      type="button"
+                      variant="line"
+                      className="min-h-11"
+                      disabled={saving || uploadingField !== null}
+                      onClick={() => void archiveStory()}
+                    >
                       <Trash2 className="size-4" aria-hidden="true" />
                       Archive
                     </Button>
@@ -510,23 +573,61 @@ export function CatalogCms() {
                 <CatalogDraftPreview content={previewContent} />
               ) : (
                 <div className="grid gap-4 md:grid-cols-2">
-                  <Field disabled={!canWrite} label="Story title" value={content.title} onChange={(value) => updateContent("title", value)} />
+                  {uploadProgress ? (
+                    <p role="status" className="text-sm text-blue-2 md:col-span-2">
+                      {uploadProgress.stage === "preparing"
+                        ? "Preparing media…"
+                        : uploadProgress.stage === "converting"
+                          ? `Converting video to WebM${uploadProgress.percent === undefined ? "…" : ` · ${uploadProgress.percent}%`}`
+                          : uploadProgress.stage === "uploading"
+                            ? "Uploading converted media…"
+                            : "Verifying the uploaded media…"}
+                    </p>
+                  ) : null}
+                  <Field
+                    disabled={!canWrite}
+                    label="Story title"
+                    value={content.title}
+                    onChange={(value) => updateContent("title", value)}
+                  />
                   <label className="grid gap-1.5 text-sm text-mist">
                     Service
                     <select
                       disabled={!canWrite}
                       value={content.service}
-                      onChange={(event) => updateContent("service", event.target.value as CatalogStoryContent["service"])}
+                      onChange={(event) =>
+                        updateContent(
+                          "service",
+                          event.target.value as CatalogStoryContent["service"],
+                        )
+                      }
                       className="min-h-11 rounded-lg border border-paper/15 bg-void px-3 text-paper focus-visible:outline-2 focus-visible:outline-blue-2"
                     >
                       {CATALOG_SERVICE_KEYS.map((service) => (
-                        <option key={service} value={service}>{serviceLabels[service]}</option>
+                        <option key={service} value={service}>
+                          {serviceLabels[service]}
+                        </option>
                       ))}
                     </select>
                   </label>
-                  <Field disabled={!canWrite} label="Event / context" value={content.event} onChange={(value) => updateContent("event", value)} />
-                  <Field disabled={!canWrite} label="Short description" value={content.logline} onChange={(value) => updateContent("logline", value)} />
-                  <Field disabled={!canWrite} label="Story heading" value={content.storyTitle} onChange={(value) => updateContent("storyTitle", value)} />
+                  <Field
+                    disabled={!canWrite}
+                    label="Event / context"
+                    value={content.event}
+                    onChange={(value) => updateContent("event", value)}
+                  />
+                  <Field
+                    disabled={!canWrite}
+                    label="Short description"
+                    value={content.logline}
+                    onChange={(value) => updateContent("logline", value)}
+                  />
+                  <Field
+                    disabled={!canWrite}
+                    label="Story heading"
+                    value={content.storyTitle}
+                    onChange={(value) => updateContent("storyTitle", value)}
+                  />
                   <CatalogMediaField
                     label="Cover image"
                     value={content.image}
@@ -535,16 +636,30 @@ export function CatalogCms() {
                     busy={uploadingField === "cover"}
                     onChange={(value) => updateContent("image", value)}
                     onUpload={(event) =>
-                      handleMediaFile("cover", event, (reference) => updateContent("image", reference))
+                      handleMediaFile("cover", event, (reference) =>
+                        updateContent("image", reference),
+                      )
                     }
                   />
+                  <p className="text-xs leading-relaxed text-mist">
+                    {mediaGuidance("catalogCover")} Original photos are center-cropped only after
+                    matching the required ratio.
+                  </p>
                   <label className="grid gap-1.5 text-sm text-mist md:col-span-2">
                     Story paragraphs (separate with a blank line)
                     <textarea
                       disabled={!canWrite || uploadingField !== null}
                       rows={5}
                       value={content.storyBody.join("\n\n")}
-                      onChange={(event) => updateContent("storyBody", event.target.value.split(/\n\s*\n/).map((text) => text.trim()).filter(Boolean))}
+                      onChange={(event) =>
+                        updateContent(
+                          "storyBody",
+                          event.target.value
+                            .split(/\n\s*\n/)
+                            .map((text) => text.trim())
+                            .filter(Boolean),
+                        )
+                      }
                       className="w-full rounded-lg border border-paper/15 bg-void px-3 py-2 text-sm leading-relaxed text-paper focus-visible:outline-2 focus-visible:outline-blue-2"
                     />
                   </label>
@@ -553,7 +668,15 @@ export function CatalogCms() {
                     <input
                       disabled={!canWrite || uploadingField !== null}
                       value={content.tags.join(", ")}
-                      onChange={(event) => updateContent("tags", event.target.value.split(",").map((tag) => tag.trim()).filter(Boolean))}
+                      onChange={(event) =>
+                        updateContent(
+                          "tags",
+                          event.target.value
+                            .split(",")
+                            .map((tag) => tag.trim())
+                            .filter(Boolean),
+                        )
+                      }
                       className="min-h-11 rounded-lg border border-paper/15 bg-void px-3 text-sm text-paper focus-visible:outline-2 focus-visible:outline-blue-2"
                     />
                   </label>
@@ -564,11 +687,21 @@ export function CatalogCms() {
                       rows={5}
                       value={content.stills.join("\n")}
                       aria-label="Gallery image URLs or private uploads"
-                      onChange={(event) => updateContent("stills", event.target.value.split("\n").map((url) => url.trim()).filter(Boolean))}
+                      onChange={(event) =>
+                        updateContent(
+                          "stills",
+                          event.target.value
+                            .split("\n")
+                            .map((url) => url.trim())
+                            .filter(Boolean),
+                        )
+                      }
                       className="w-full rounded-lg border border-paper/15 bg-void px-3 py-2 font-mono text-xs text-paper focus-visible:outline-2 focus-visible:outline-blue-2"
                     />
                     <span className="text-xs text-mist">
-                      Private uploads remain in staging until this story is published.
+                      Uploads are converted to WebP and remain private until this story is
+                      published.
+                      {` ${mediaGuidance("catalogGallery")}`}
                     </span>
                     <MediaUploadButton
                       accept="image/jpeg,image/png,image/webp"
@@ -592,32 +725,47 @@ export function CatalogCms() {
                         variant="line"
                         size="sm"
                         disabled={!canWrite || uploadingField !== null}
-                        onClick={() => updateContent("videos", [...content.videos, { kind: "film", title: "", src: "", poster: "" }])}
+                        onClick={() =>
+                          updateContent("videos", [
+                            ...content.videos,
+                            { kind: "film", title: "", src: "", poster: "" },
+                          ])
+                        }
                       >
                         <Plus className="size-4" aria-hidden="true" />
                         Add video
                       </Button>
                     </div>
                     {content.videos.map((video, index) => (
-                      <fieldset key={`${index}-${video.title}`} className="grid gap-3 rounded-lg border border-paper/10 p-3 md:grid-cols-2">
+                      <fieldset
+                        key={`${index}-${video.title}`}
+                        className="grid gap-3 rounded-lg border border-paper/10 p-3 md:grid-cols-2"
+                      >
                         <legend className="sr-only">Video {index + 1}</legend>
                         <label className="grid gap-1.5 text-sm text-mist">
                           Type
                           <select
                             disabled={!canWrite || uploadingField !== null}
                             value={video.kind}
-                            onChange={(event) => updateVideo(index, { kind: event.target.value as typeof video.kind })}
+                            onChange={(event) =>
+                              updateVideo(index, { kind: event.target.value as typeof video.kind })
+                            }
                             className="min-h-11 rounded-lg border border-paper/15 bg-void px-3 text-paper"
                           >
                             <option value="film">Film</option>
                             <option value="demonstration">Demonstration</option>
                           </select>
                         </label>
-                        <Field disabled={!canWrite} label="Video title" value={video.title} onChange={(value) => updateVideo(index, { title: value })} />
+                        <Field
+                          disabled={!canWrite}
+                          label="Video title"
+                          value={video.title}
+                          onChange={(value) => updateVideo(index, { title: value })}
+                        />
                         <CatalogMediaField
                           label="Video source"
                           value={video.src}
-                          accept="video/mp4,video/webm"
+                          accept="video/mp4,video/webm,video/quicktime,video/x-m4v"
                           disabled={!canWrite || saving || uploadingField !== null}
                           busy={uploadingField === `video-${index}-src`}
                           onChange={(value) => updateVideo(index, { src: value })}
@@ -627,6 +775,9 @@ export function CatalogCms() {
                             )
                           }
                         />
+                        <p className="text-xs leading-relaxed text-mist">
+                          {mediaGuidance("catalogVideo")}
+                        </p>
                         <CatalogMediaField
                           label="Poster image"
                           value={video.poster}
@@ -640,12 +791,20 @@ export function CatalogCms() {
                             )
                           }
                         />
+                        <p className="text-xs leading-relaxed text-mist">
+                          {mediaGuidance("catalogVideoPoster")}
+                        </p>
                         <Button
                           type="button"
                           variant="line"
                           className="min-h-11 md:col-span-2 md:justify-self-start"
                           disabled={!canWrite || uploadingField !== null}
-                          onClick={() => updateContent("videos", content.videos.filter((_, videoIndex) => videoIndex !== index))}
+                          onClick={() =>
+                            updateContent(
+                              "videos",
+                              content.videos.filter((_, videoIndex) => videoIndex !== index),
+                            )
+                          }
                         >
                           <Trash2 className="size-4" aria-hidden="true" />
                           Remove video
@@ -657,14 +816,28 @@ export function CatalogCms() {
               )}
 
               {selectedStory ? (
-                <section className="mt-8 border-t border-paper/10 pt-5" aria-labelledby="catalog-revisions-heading">
-                  <h3 id="catalog-revisions-heading" className="font-serif text-xl">Published history</h3>
+                <section
+                  className="mt-8 border-t border-paper/10 pt-5"
+                  aria-labelledby="catalog-revisions-heading"
+                >
+                  <h3 id="catalog-revisions-heading" className="font-serif text-xl">
+                    Published history
+                  </h3>
                   {revisions.length ? (
                     <ul className="mt-3 space-y-2">
                       {revisions.map((revision) => (
-                        <li key={revision.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-paper/10 p-3">
+                        <li
+                          key={revision.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-paper/10 p-3"
+                        >
                           <span className="text-sm text-mist">{revisionLabel(revision)}</span>
-                          <Button type="button" variant="line" size="sm" disabled={!canPublish || saving || selectedStory.status === "archived"} onClick={() => void rollback(revision)}>
+                          <Button
+                            type="button"
+                            variant="line"
+                            size="sm"
+                            disabled={!canPublish || saving || selectedStory.status === "archived"}
+                            onClick={() => void rollback(revision)}
+                          >
                             <RotateCcw className="size-3.5" aria-hidden="true" />
                             Restore version
                           </Button>
@@ -672,7 +845,9 @@ export function CatalogCms() {
                       ))}
                     </ul>
                   ) : (
-                    <p className="mt-2 text-sm text-mist">A revision is created each time published content changes.</p>
+                    <p className="mt-2 text-sm text-mist">
+                      A revision is created each time published content changes.
+                    </p>
                   )}
                 </section>
               ) : null}
@@ -680,12 +855,18 @@ export function CatalogCms() {
           </div>
         ) : null}
         {authorized && canWrite ? (
-          <section className="mt-5 rounded-xl border border-paper/10 bg-ink/60 p-4 md:p-6" aria-labelledby="catalog-media-library-heading">
+          <section
+            className="mt-5 rounded-xl border border-paper/10 bg-ink/60 p-4 md:p-6"
+            aria-labelledby="catalog-media-library-heading"
+          >
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h2 id="catalog-media-library-heading" className="font-serif text-xl">Media library</h2>
+                <h2 id="catalog-media-library-heading" className="font-serif text-xl">
+                  Media library
+                </h2>
                 <p className="mt-1 text-sm text-mist">
-                  Media in current stories and published history is protected. Unused uploads can be removed here.
+                  Media in current stories and published history is protected. Unused uploads can be
+                  removed here.
                 </p>
               </div>
               <Button
@@ -698,7 +879,11 @@ export function CatalogCms() {
                     .then(setMediaAssets)
                     .catch((cause) => {
                       console.error("[catalog-cms] Could not refresh the media library", cause);
-                      toast.error(cause instanceof Error ? cause.message : "The media library could not be refreshed.");
+                      toast.error(
+                        cause instanceof Error
+                          ? cause.message
+                          : "The media library could not be refreshed.",
+                      );
                     })
                 }
               >
@@ -711,13 +896,23 @@ export function CatalogCms() {
                   const attachedToCurrentDraft = currentDraftMedia.has(asset.id.toLowerCase());
                   const inUse = asset.reference_count > 0;
                   return (
-                    <li key={asset.id} className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0">
+                    <li
+                      key={asset.id}
+                      className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
+                    >
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-medium text-paper">{asset.original_name}</p>
+                        <p className="truncate text-sm font-medium text-paper">
+                          {asset.original_name}
+                        </p>
                         <p className="mt-1 text-xs text-mist">
-                          {asset.content_type} · {Math.ceil(Number(asset.byte_size) / (1024 * 1024))} MiB
-                          {" · "}{asset.status}
-                          {" · "}{inUse ? `Referenced in ${asset.reference_count} catalog record(s)` : "Unused"}
+                          {asset.content_type} ·{" "}
+                          {Math.ceil(Number(asset.byte_size) / (1024 * 1024))} MiB
+                          {" · "}
+                          {asset.status}
+                          {" · "}
+                          {inUse
+                            ? `Referenced in ${asset.reference_count} catalog record(s)`
+                            : "Unused"}
                           {attachedToCurrentDraft ? " · Attached to this unsaved draft" : ""}
                         </p>
                       </div>
@@ -781,18 +976,15 @@ function CatalogMediaField({
         <input
           disabled={disabled}
           value={stagedAsset ? "" : value}
-          placeholder={stagedAsset ? "Private upload attached" : "Paste an HTTPS URL or upload a file"}
+          placeholder={
+            stagedAsset ? "Private upload attached" : "Paste an HTTPS URL or upload a file"
+          }
           onChange={(event) => onChange(event.target.value)}
           className="min-h-11 min-w-0 rounded-lg border border-paper/15 bg-void px-3 text-sm text-paper focus-visible:outline-2 focus-visible:outline-blue-2"
         />
       </label>
       <div className="flex flex-wrap items-center gap-2">
-        <MediaUploadButton
-          accept={accept}
-          disabled={disabled}
-          busy={busy}
-          onUpload={onUpload}
-        />
+        <MediaUploadButton accept={accept} disabled={disabled} busy={busy} onUpload={onUpload} />
         {stagedAsset ? (
           <span className="text-xs text-blue-2">Private upload attached to this draft.</span>
         ) : null}
@@ -870,29 +1062,55 @@ function CatalogDraftPreview({ content }: { content: CatalogStoryContent }) {
           {serviceLabels[content.service]} · {content.event || "Event / context"}
         </p>
         <h3 className="font-serif text-3xl">{content.title || "Story title"}</h3>
-        <p className="max-w-3xl text-sm leading-relaxed text-mist">{content.logline || "Short description"}</p>
+        <p className="max-w-3xl text-sm leading-relaxed text-mist">
+          {content.logline || "Short description"}
+        </p>
         <h4 className="font-serif text-xl">{content.storyTitle || "Story heading"}</h4>
         {content.storyBody.map((paragraph, index) => (
-          <p key={`${index}-${paragraph}`} className="max-w-3xl text-sm leading-relaxed text-mist">{paragraph}</p>
+          <p key={`${index}-${paragraph}`} className="max-w-3xl text-sm leading-relaxed text-mist">
+            {paragraph}
+          </p>
         ))}
         <div className="flex flex-wrap gap-2">
           {content.tags.map((tag) => (
-            <span key={tag} className="rounded-full border border-paper/10 px-3 py-1 text-xs text-mist">{tag}</span>
+            <span
+              key={tag}
+              className="rounded-full border border-paper/10 px-3 py-1 text-xs text-mist"
+            >
+              {tag}
+            </span>
           ))}
         </div>
         {content.stills.length ? (
           <div className="grid gap-2 sm:grid-cols-3">
             {content.stills.slice(0, 6).map((src) => (
-              <img key={src} src={src} alt="" loading="lazy" className="aspect-[4/3] w-full rounded-lg bg-black object-cover" />
+              <img
+                key={src}
+                src={src}
+                alt=""
+                loading="lazy"
+                className="aspect-[4/3] w-full rounded-lg bg-black object-cover"
+              />
             ))}
           </div>
         ) : null}
         {content.videos.map((video) => (
           <figure key={video.title} className="max-w-xl">
-            <video controls playsInline preload="none" poster={video.poster || undefined} aria-label={video.title} className="aspect-video w-full bg-black object-contain">
+            <video
+              controls
+              playsInline
+              preload="none"
+              poster={video.poster || undefined}
+              aria-label={video.title}
+              className="aspect-video w-full bg-black object-contain"
+            >
               <source
                 src={video.src}
-                type={video.src.toLowerCase().split(/[?#]/)[0]?.endsWith(".mp4") ? "video/mp4" : "video/webm"}
+                type={
+                  video.src.toLowerCase().split(/[?#]/)[0]?.endsWith(".mp4")
+                    ? "video/mp4"
+                    : "video/webm"
+                }
               />
             </video>
             <figcaption className="mt-2 text-sm text-mist">{video.title}</figcaption>

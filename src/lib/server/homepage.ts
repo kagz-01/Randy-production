@@ -5,7 +5,12 @@ import { getSql } from "@/lib/db";
 import { requireAdminPermission } from "@/lib/server/studio";
 import { findCatalogMediaAssets, promoteDraftMedia } from "@/lib/server/catalog";
 import { catalogMediaReferences, isApprovedCatalogPublicMediaUrl } from "@/lib/catalog-media-assets";
-import { homepageContentSchema, type AdminHomepageContent, type HomepageContent } from "@/lib/homepage-content";
+import {
+  homepageContentSchema,
+  type AdminHomepageContent,
+  type HomepageContent,
+  type HomepageRevision,
+} from "@/lib/homepage-content";
 
 const homepageDraftSchema = z.object({ content: homepageContentSchema }).strict();
 
@@ -28,7 +33,7 @@ async function requireMediaAllowed(
     storyBody: [],
     tags: [],
     image: content.heroPoster,
-    stills: [],
+    stills: content.socialImage ? [content.socialImage] : [],
     videos: [
       { kind: "film" as const, title: "Hero", src: content.heroWebm, poster: content.heroPoster },
       { kind: "film" as const, title: "Hero fallback", src: content.heroMp4, poster: "" },
@@ -41,7 +46,8 @@ async function requireMediaAllowed(
     userId,
     access,
   );
-  for (const url of [content.heroWebm, content.heroMp4, content.heroPoster]) {
+  for (const url of [content.heroWebm, content.heroMp4, content.heroPoster, content.socialImage]) {
+    if (!url) continue;
     if (!isApprovedCatalogPublicMediaUrl(url) && !url.startsWith("catalog-media://")) {
       throw new Error("Homepage media must use an approved public Supabase URL or a verified private upload.");
     }
@@ -85,6 +91,24 @@ export const getAdminHomepage = createServerFn({ method: "GET" })
     };
   });
 
+export const getHomepageRevisions = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async ({ context }): Promise<HomepageRevision[]> => {
+    await requireAdminPermission(context.userId, "content.read");
+    const sql = await getSql();
+    const rows = await sql<{ id: number; content: unknown; created_at: string }>`
+      select id, content, created_at::text as created_at
+      from homepage_content_revisions
+      order by created_at desc, id desc
+      limit 20
+    `;
+    return rows.map((row) => ({
+      id: row.id,
+      content: parseContent(row.content),
+      created_at: row.created_at,
+    }));
+  });
+
 export const saveHomepageDraft = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((input: unknown) => homepageDraftSchema.parse(input))
@@ -111,6 +135,36 @@ export const saveHomepageDraft = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
+export const restoreHomepageRevision = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator((input: unknown) => z.object({ revisionId: z.number().int().positive() }).strict().parse(input))
+  .handler(async ({ context, data }) => {
+    const access = await requireAdminPermission(context.userId, "content.write");
+    const sql = await getSql();
+    const rows = await sql<{ content: unknown }>`
+      select content from homepage_content_revisions where id = ${data.revisionId}
+    `;
+    if (!rows[0]) throw new Error("That homepage version could not be found.");
+    const content = parseContent(rows[0].content);
+    await requireMediaAllowed(content, context.userId, access);
+    await sql`
+      insert into homepage_content (id, draft_content, updated_by)
+      values (true, ${JSON.stringify(content)}::jsonb, ${context.userId})
+      on conflict (id) do update set
+        draft_content = excluded.draft_content,
+        updated_by = excluded.updated_by,
+        updated_at = now()
+    `;
+    await sql`
+      insert into admin_audit_log (actor_user_id, target_user_id, action, details)
+      values (
+        ${context.userId}, null, 'homepage.revision.restored',
+        jsonb_build_object('revision_id', ${data.revisionId})
+      )
+    `;
+    return { ok: true as const, content };
+  });
+
 export const publishHomepage = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => {
@@ -121,6 +175,17 @@ export const publishHomepage = createServerFn({ method: "POST" })
     `;
     if (!rows[0]?.draft_content) throw new Error("Save a homepage draft before publishing.");
     const draft = parseContent(rows[0].draft_content);
+    const featuredRows = await sql<{ id: string }>`
+      select id
+      from catalog_stories
+      where status = 'published'
+        and id in (
+          select jsonb_array_elements_text(${JSON.stringify(draft.featuredStoryIds)}::jsonb)
+        )
+    `;
+    if (featuredRows.length !== draft.featuredStoryIds.length) {
+      throw new Error("Every featured homepage story must still be published in the catalog.");
+    }
     const mediaContent = await requireMediaAllowed(draft, context.userId, access);
     const promoted = await promoteDraftMedia(sql, mediaContent, context.userId, access);
     const promotedHomepage: HomepageContent = {
@@ -128,6 +193,7 @@ export const publishHomepage = createServerFn({ method: "POST" })
       heroPoster: promoted.image,
       heroWebm: promoted.videos[0]?.src ?? draft.heroWebm,
       heroMp4: promoted.videos[1]?.src ?? draft.heroMp4,
+      socialImage: promoted.stills[0] ?? draft.socialImage,
     };
     const result = await sql<{ id: boolean }>`
       with current_content as (
@@ -159,5 +225,5 @@ export const publishHomepage = createServerFn({ method: "POST" })
         jsonb_build_object('section', 'homepage')
       )
     `;
-    return { ok: true as const };
+    return { ok: true as const, content: promotedHomepage };
   });

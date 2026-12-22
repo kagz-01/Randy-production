@@ -26,6 +26,22 @@ export async function catalogMediaAssetIsReferenced(
             ${asset.public_path}::text is not null
             and position(lower(${asset.public_path}) in lower(revision.content::text)) > 0
           )
+      )
+      or exists (
+        select 1 from studio_events event
+        where position(lower(${reference}) in lower(jsonb_build_object(
+          'cover_image_url', event.cover_image_url,
+          'gallery_images', event.gallery_images,
+          'videos', event.videos
+        )::text)) > 0
+          or (
+            ${asset.public_path}::text is not null
+            and position(lower(${asset.public_path}) in lower(jsonb_build_object(
+              'cover_image_url', event.cover_image_url,
+              'gallery_images', event.gallery_images,
+              'videos', event.videos
+            )::text)) > 0
+          )
       ) as is_referenced
   `;
   return rows[0]?.is_referenced ?? false;

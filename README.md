@@ -262,6 +262,22 @@ external integrations disabled. It requires the fixture guard conditions in
 `src/lib/env.server.ts`; it is not a production authentication bypass and must
 not be used with a configured database.
 
+### Website CMS
+
+The Admin **Homepage** tab manages the public homepage and shared website
+content. Editors can reorder or hide supported homepage sections; edit copy,
+hero video/poster, booking paths, published catalog selections, service
+highlights, testimonials, FAQs, and announcements; and update site metadata,
+navigation/footer links, contact information, social links, and contextual
+WhatsApp messages. The preview renders the current draft in desktop or mobile
+width without publishing it.
+
+Save changes as a draft before publishing. Publishing creates a recoverable
+version; restoring a version places it back into draft for review. Uploaded
+media remains private until publish promotes it through the catalog media
+workflow. Section types and booking destinations are intentionally bounded so
+content edits cannot change authentication, payments, or application routes.
+
 Build and preview commands:
 
 ```sh
@@ -303,7 +319,8 @@ Common server-side and build-time configuration:
 | `BETTER_AUTH_SECRET`                                                   | Secret used to protect authentication sessions.                                                                |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`                             | Google OAuth credentials.                                                                                      |
 | `RESEND_API_KEY`, `RESEND_FROM_EMAIL`                                  | Optional passwordless sign-in email delivery.                                                                  |
-| `STUDIO_ADMIN_EMAIL`                                                   | Verified email that receives initial Owner and Admin access.                                                   |
+| `STUDIO_ADMIN_EMAILS`                                                  | Comma-separated verified emails that receive Owner access on sign-in.                                         |
+| `STUDIO_ADMIN_EMAIL`                                                   | Legacy single verified email setting; also accepts a comma-separated list.                                     |
 | `PAYMENT_MODE` or `PAYMENT_PROVIDER_MODE`                              | Payment mode; live payments require a trusted adapter.                                                         |
 | `PAYMENT_PROVIDER`, `PAYMENT_PROVIDER_URL`, `PAYMENT_PROVIDER_API_KEY` | Trusted payment adapter configuration.                                                                         |
 | `PAYMENT_CURRENCY`                                                     | Payment currency; defaults to `KES`.                                                                           |
